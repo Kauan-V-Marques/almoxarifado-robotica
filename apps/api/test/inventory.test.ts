@@ -1,6 +1,7 @@
 import type { ComponentItem, Loan } from '@almox/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { escapeLike } from '../src/routes/inventory.js';
 import { ANA, BRUNO, CAPTAIN, createTestContext, login, type TestContext } from './helpers.js';
 
 let ctx: TestContext;
@@ -66,6 +67,24 @@ describe('componentes', () => {
     const esp32 = await component('MCU-ESP32', auth);
 
     expect(esp32).toMatchObject({ quantity: 4, onLoan: 2, available: 2, lowStock: true });
+  });
+
+  it('busca trata % e _ como texto, não como curinga', async () => {
+    const { auth } = await login(ctx.app, ANA);
+    const search = (term: string) =>
+      ctx.app.inject({ method: 'GET', url: `/api/components?search=${encodeURIComponent(term)}`, headers: auth });
+
+    const all = (await ctx.app.inject({ method: 'GET', url: '/api/components', headers: auth })).json() as ComponentItem[];
+    expect(all.length).toBeGreaterThan(0);
+
+    expect((await search('_')).json()).toEqual([]);
+    expect((await search('%')).json()).toEqual([]);
+    expect((await search('esp32')).json()).toHaveLength(1);
+  });
+
+  it('escapeLike escapa curingas e a barra invertida', () => {
+    expect(escapeLike('50%_off\\x')).toBe('50\\%\\_off\\\\x');
+    expect(escapeLike('servo mg90s')).toBe('servo mg90s');
   });
 
   it('não deixa a quantidade ficar abaixo do que está emprestado', async () => {
