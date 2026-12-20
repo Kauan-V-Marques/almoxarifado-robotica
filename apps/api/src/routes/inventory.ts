@@ -37,10 +37,18 @@ function toComponent(row: ComponentRow): ComponentItem {
   };
 }
 
+/**
+ * Escapa os curingas do LIKE (% e _) e a própria barra, para que a busca seja literal:
+ * sem isso, pesquisar "_" ou "%" devolveria todos os componentes.
+ */
+export function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 export async function listComponents(db: Database, filter: { search?: string; category?: Category } = {}) {
   const conditions: SQL[] = [];
   if (filter.search) {
-    const term = `%${filter.search}%`;
+    const term = `%${escapeLike(filter.search)}%`;
     conditions.push(or(ilike(components.name, term), ilike(components.sku, term))!);
   }
   if (filter.category) conditions.push(eq(components.category, filter.category));
