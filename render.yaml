@@ -5,12 +5,14 @@ services:
     name: almoxarifado-robotica
     runtime: docker
     plan: free
+    # Render has no South America region: keep the app next to the database (Neon AWS us-east-1)
+    region: virginia
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
-      # Neon connection string, e.g. postgresql://user:pass@ep-xxx.sa-east-1.aws.neon.tech/almox?sslmode=require
+      # Neon connection string, e.g. postgresql://user:pass@ep-xxx.us-east-1.aws.neon.tech/almox?sslmode=require
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET

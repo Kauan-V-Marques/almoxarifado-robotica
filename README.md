@@ -146,7 +146,7 @@ flowchart LR
     R -->|TLS| N[("Neon free PostgreSQL")]
 ```
 
-1. **Database (Neon):** sign up at [neon.tech](https://neon.tech) → *New project* (name `almoxarifado`, region close to your users, e.g. São Paulo) → on the dashboard click *Connect* and copy the connection string. It looks like `postgresql://user:password@ep-xxx.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require` and can be pasted as is.
+1. **Database (Neon):** sign up at [neon.tech](https://neon.tech) → *New project* (name `almoxarifado`, region *AWS US East 1 (N. Virginia)*, the same region as the Render service: Render has no South American region, and keeping the app and the database together avoids a slow round trip on every query) → on the dashboard click *Connect* and copy the connection string. It looks like `postgresql://user:password@ep-xxx.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require` and can be pasted as is.
 2. **App (Render):** sign up at [render.com](https://render.com) with GitHub → *New* → *Blueprint* → pick this repository → Render reads `render.yaml` and asks for `DATABASE_URL`: paste the Neon string → *Deploy Blueprint*.
 3. Wait for the first build (a few minutes). On startup the API runs the migrations and, with the database empty, loads the demo team (`SEED_DEMO=true`). Open `https://<service-name>.onrender.com` and sign in as `capitao@almox.dev` / `robotica123`.
 
