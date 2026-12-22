@@ -11,6 +11,7 @@ import type { Env } from './env.js';
 import { registerErrorHandler } from './errors.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { memberRoutes } from './routes/members.js';
+import { registerWebApp } from './web.js';
 
 export async function buildApp(db: Database, env: Env) {
   const app = Fastify({
@@ -44,6 +45,8 @@ export async function buildApp(db: Database, env: Env) {
   );
   await app.register(memberRoutes(db), { prefix: '/api/members' });
   await app.register(inventoryRoutes(db), { prefix: '/api' });
+
+  if (env.WEB_DIST_DIR) await registerWebApp(app, env.WEB_DIST_DIR);
 
   return app;
 }

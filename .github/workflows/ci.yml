@@ -57,6 +57,29 @@ jobs:
         run: docker build -f apps/api/Dockerfile -t almox-api .
       - name: Imagem do front
         run: docker build -f apps/web/Dockerfile -t almox-web .
+      - name: Imagem única (API + site, deploy no Render)
+        run: docker build -t almox-app .
+      - name: Imagem única sobe, serve o site e faz login de verdade
+        run: |
+          docker network create almox
+          docker run -d --name db --network almox -e POSTGRES_DB=almox -e POSTGRES_USER=almox \
+            -e POSTGRES_PASSWORD=almox postgres:18
+          docker run -d --name app --network almox -p 10000:10000 -e PORT=10000 \
+            -e DATABASE_URL=postgres://almox:almox@db:5432/almox -e SEED_DEMO=true -e TRUST_PROXY=true \
+            -e JWT_SECRET=ci-secret-with-at-least-32-characters-long --restart on-failure almox-app
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:10000/api/health/ready && break
+            sleep 2
+          done
+          curl -fs http://localhost:10000/api/health/ready
+          curl -fs http://localhost:10000/ | grep -q '<div id="root">'
+          curl -fs http://localhost:10000/inventory | grep -q '<div id="root">'
+          curl -fs -H 'content-type: application/json' \
+            -d '{"email":"capitao@almox.dev","password":"robotica123"}' \
+            http://localhost:10000/api/auth/login | grep -q accessToken
+      - name: Logs da imagem única (se falhar)
+        if: failure()
+        run: docker logs app || true
 
   demo:
     # Publica a demonstração (API simulada no navegador) no GitHub Pages

@@ -31,6 +31,9 @@ const envSchema = z.object({
   TRUST_PROXY: z.stringbool().default(false),
   // Com o banco vazio, carrega a equipe de exemplo (docker compose, Kubernetes de teste)
   SEED_DEMO: z.stringbool().default(false),
+  // Pasta com o build do front (vite build): a API também serve o site, num único serviço
+  // (deploy gratuito em PaaS como o Render). Sem ela, o front fica no nginx ou no Vite.
+  WEB_DIST_DIR: z.string().trim().min(1).optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 
