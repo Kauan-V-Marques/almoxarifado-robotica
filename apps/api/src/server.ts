@@ -8,13 +8,18 @@ async function main() {
   const { db, pool } = createDatabase(env.DATABASE_URL);
 
   // SEED_DEMO=true: com o banco vazio, carrega a equipe de exemplo (docker compose, Kubernetes de teste)
-  const { seeded } = await prepareDatabase(db, { seedDemo: process.env.SEED_DEMO === 'true' });
+  const { seeded } = await prepareDatabase(db, { seedDemo: env.SEED_DEMO });
   if (seeded) console.log('Dados de exemplo carregados (senha: robotica123).');
 
   const app = await buildApp(db, env);
-  await app.listen({ port: env.PORT, host: '0.0.0.0' });
+  await app.listen({ port: env.PORT, host: env.HOST });
+  console.log(`API ouvindo em http://${env.HOST}:${env.PORT} (${env.NODE_ENV})`);
 
+  let closing = false;
   const shutdown = async () => {
+    // Um segundo sinal (Ctrl+C duas vezes, SIGTERM do orquestrador) não fecha tudo de novo
+    if (closing) return;
+    closing = true;
     await app.close();
     await pool.end();
     process.exit(0);

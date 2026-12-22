@@ -7,9 +7,16 @@ on:
 permissions:
   contents: read
 
+# Um push novo cancela a execução anterior do mesmo branch (na main não, para não
+# interromper uma publicação da demonstração no GitHub Pages)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18

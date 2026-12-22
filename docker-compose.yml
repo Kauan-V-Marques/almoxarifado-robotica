@@ -21,9 +21,17 @@ services:
       JWT_SECRET: ${JWT_SECRET:-troque-este-segredo-em-producao-por-um-bem-longo}
       CORS_ORIGIN: http://localhost:8080
       SEED_DEMO: "true"
+      # A API só é acessível pelo nginx: sem isto todo cliente teria o IP do nginx e
+      # dividiria o mesmo limite de tentativas de login
+      TRUST_PROXY: "true"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # 127.0.0.1: no Alpine, "localhost" resolve primeiro para IPv6
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/api/health/ready"]
+      interval: 5s
+      retries: 30
 
   web:
     build:
@@ -32,4 +40,5 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy

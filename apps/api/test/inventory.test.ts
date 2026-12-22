@@ -165,6 +165,38 @@ describe('empréstimos', () => {
     expect(again.statusCode).toBe(422);
   });
 
+  it('consulta um empréstimo pelo id: dono e capitão veem, outro membro não', async () => {
+    const ana = await login(ctx.app, ANA);
+    const bruno = await login(ctx.app, BRUNO);
+    const captain = await login(ctx.app, CAPTAIN);
+    const motor = await component('MOT-N20-1K', ana.auth);
+    const created = (await borrow(ana.auth, motor.id, 1)).json() as Loan;
+
+    const byOwner = await ctx.app.inject({ method: 'GET', url: `/api/loans/${created.id}`, headers: ana.auth });
+    const byCaptain = await ctx.app.inject({ method: 'GET', url: `/api/loans/${created.id}`, headers: captain.auth });
+    const byOther = await ctx.app.inject({ method: 'GET', url: `/api/loans/${created.id}`, headers: bruno.auth });
+    const missing = await ctx.app.inject({ method: 'GET', url: '/api/loans/999999', headers: captain.auth });
+    const invalid = await ctx.app.inject({ method: 'GET', url: '/api/loans/abc', headers: captain.auth });
+
+    expect(byOwner.statusCode).toBe(200);
+    expect(byOwner.json()).toEqual(created);
+    expect(byCaptain.statusCode).toBe(200);
+    expect(byOther.statusCode).toBe(403);
+    expect(missing.statusCode).toBe(404);
+    expect(invalid.statusCode).toBe(400);
+  });
+
+  it('a resposta do empréstimo criado é o próprio empréstimo, mesmo com histórico', async () => {
+    const ana = await login(ctx.app, ANA);
+    const motor = await component('MOT-N20-1K', ana.auth);
+
+    const first = (await borrow(ana.auth, motor.id, 1)).json() as Loan;
+    const second = (await borrow(ana.auth, motor.id, 2)).json() as Loan;
+
+    expect(second.id).not.toBe(first.id);
+    expect(second).toMatchObject({ quantity: 2, returnedAt: null, component: { sku: 'MOT-N20-1K' } });
+  });
+
   it('marca empréstimos atrasados e o painel do capitão os destaca', async () => {
     const captain = await login(ctx.app, CAPTAIN);
     const ana = await login(ctx.app, ANA);

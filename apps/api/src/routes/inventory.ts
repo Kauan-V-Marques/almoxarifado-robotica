@@ -63,10 +63,11 @@ export async function listComponents(db: Database, filter: { search?: string; ca
 
 export async function listLoans(
   db: Database,
-  filter: { userId?: number; status?: 'open' | 'returned' | 'overdue' } = {},
+  filter: { id?: number; userId?: number; status?: 'open' | 'returned' | 'overdue' } = {},
 ): Promise<Loan[]> {
   const now = new Date();
   const conditions: SQL[] = [];
+  if (filter.id) conditions.push(eq(loans.id, filter.id));
   if (filter.userId) conditions.push(eq(loans.userId, filter.userId));
   if (filter.status === 'open') conditions.push(isNull(loans.returnedAt));
   if (filter.status === 'returned') conditions.push(isNotNull(loans.returnedAt));
@@ -162,6 +163,14 @@ export function inventoryRoutes(db: Database) {
       return listLoans(db, { status: query.status, userId: onlyMine ? Number(request.user.sub) : undefined });
     });
 
+    app.get('/loans/:id', async (request) => {
+      const { id } = idParam.parse(request.params);
+      const [loan] = await listLoans(db, { id });
+      if (!loan) throw notFound('Empréstimo');
+      if (request.user.role !== 'captain' && loan.user.id !== Number(request.user.sub)) throw forbidden();
+      return loan;
+    });
+
     app.post('/loans', async (request, reply) => {
       const data = loanSchema.parse(request.body);
       const userId = Number(request.user.sub);
@@ -193,8 +202,9 @@ export function inventoryRoutes(db: Database) {
         return loan!.id;
       });
 
-      const [created] = (await listLoans(db, { userId })).filter((l) => l.id === loanId);
-      return reply.status(201).send(created);
+      // Busca só o empréstimo criado (antes carregava o histórico inteiro do usuário)
+      const [created] = await listLoans(db, { id: loanId });
+      return reply.status(201).header('location', `/api/loans/${loanId}`).send(created);
     });
 
     app.post('/loans/:id/return', async (request) => {
@@ -210,7 +220,7 @@ export function inventoryRoutes(db: Database) {
         .returning({ id: loans.id });
       if (!updated) throw businessRule('Este empréstimo já foi devolvido.');
 
-      const [result] = (await listLoans(db, { userId: loan.userId })).filter((l) => l.id === id);
+      const [result] = await listLoans(db, { id });
       return result;
     });
 

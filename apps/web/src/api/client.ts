@@ -53,12 +53,26 @@ export function refreshSession(): Promise<Session | null> {
   return refreshing;
 }
 
+/** Mensagem para quando a resposta de erro não traz uma mensagem da API. */
+export function errorMessageFor(status: number): string {
+  if (status === 429) return 'Muitas tentativas. Aguarde um minuto e tente de novo.';
+  if (status >= 500) return `O servidor está indisponível no momento (HTTP ${status}). Tente de novo em instantes.`;
+  return `Erro inesperado (HTTP ${status}).`;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' });
+  } catch (error) {
+    // Sem rede ou API fora do ar: o fetch rejeita com "Failed to fetch", que não diz nada ao usuário
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiRequestError(0, 'Não foi possível conectar ao servidor. Verifique sua conexão.');
+  }
 
   // Token expirado: renova uma vez e repete a chamada, sem o usuário perceber
   if (response.status === 401 && retry && !path.startsWith('/api/auth/')) {
@@ -67,8 +81,10 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   }
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({ error: 'Erro inesperado.' }))) as ApiError;
-    throw new ApiRequestError(response.status, body.error, body.details);
+    const body = (await response.json().catch(() => null)) as Partial<ApiError> | null;
+    // Uma página de erro do nginx (502) ou um JSON sem "error" não pode virar mensagem vazia
+    const message = typeof body?.error === 'string' && body.error ? body.error : errorMessageFor(response.status);
+    throw new ApiRequestError(response.status, message, body?.details);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

@@ -2,9 +2,9 @@
   <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0D1117,50:1F6FEB,100:58A6FF&height=110&section=header" alt="" width="100%">
 </p>
 
-<h1 align="center">Almoxarifado da Equipe de Robótica</h1>
+<h1 align="center">Robotics Team Parts Inventory</h1>
 
-<p align="center"><b>Full stack em TypeScript · React · Fastify · PostgreSQL</b></p>
+<p align="center"><b>Full-stack TypeScript · React · Fastify · PostgreSQL</b></p>
 
 <p align="center">
   <a href="https://github.com/Kauan-V-Marques/almoxarifado-robotica/actions/workflows/ci.yml"><img src="https://github.com/Kauan-V-Marques/almoxarifado-robotica/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -15,148 +15,213 @@
 </p>
 
 <p align="center">
-  <a href="https://kauan-v-marques.github.io/almoxarifado-robotica/"><b>Abrir a demonstração</b></a> ·
-  <a href="#funcionalidades">Funcionalidades</a> ·
-  <a href="#segurança-e-regras">Segurança e regras</a> ·
-  <a href="#arquitetura">Arquitetura</a> ·
-  <a href="#como-rodar">Como rodar</a> ·
-  <a href="#testes">Testes</a>
+  <a href="https://kauan-v-marques.github.io/almoxarifado-robotica/"><b>Open the live demo</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#security-and-business-rules">Security</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#running-locally">Run</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#tests">Tests</a>
 </p>
 
 ---
 
-Sistema web **full stack em TypeScript** para controlar o almoxarifado de uma equipe de robótica: quais componentes existem (sensores, motores, microcontroladores, baterias...), quem pegou o quê emprestado, o que está atrasado e o que precisa ser reposto.
+A **full-stack TypeScript** web app to manage the parts room of a robotics team: which components exist (sensors, motors, microcontrollers, batteries...), who borrowed what, what is overdue and what needs to be restocked.
 
-**[Abrir a demonstração](https://kauan-v-marques.github.io/almoxarifado-robotica/)**: entre como capitão ou como membro com um clique. Na demonstração a API é simulada no próprio navegador e os dados são fictícios.
+**[Open the live demo](https://kauan-v-marques.github.io/almoxarifado-robotica/)**: sign in as the captain or as a member with one click. In the demo the API is mocked inside the browser (MSW) and all data is fictional.
 
-| Painel | Componentes |
+| Dashboard | Components |
 |---|---|
-| ![Painel do capitão](docs/painel.png) | ![Lista de componentes](docs/componentes.png) |
+| ![Captain dashboard](docs/painel.png) | ![Component list](docs/componentes.png) |
 
-## Funcionalidades
+The UI is in Portuguese (the team's language); code, API and docs are in English.
 
-- **Login com dois papéis:**
-  - o **capitão** cadastra componentes e membros e vê os empréstimos de todos
-  - o **membro** pega emprestado e devolve só os próprios itens
-- **Estoque:** o disponível é calculado como total menos o que está emprestado, com alerta de estoque mínimo
-- **Empréstimos:** com prazo, finalidade e marcação automática de atraso
-- **Painel:** resumo, itens para repor, empréstimos do usuário e atrasos da equipe
-- **Validação compartilhada:** os mesmos schemas Zod validam os formulários no front e as requisições na API
+## Features
 
-## Segurança e regras
+- **Two roles:**
+  - the **captain** registers components and team members and sees everyone's loans
+  - a **member** borrows and returns only their own items
+- **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
+- **Loans:** due date, purpose and automatic overdue flag
+- **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
+- **Shared validation:** the same Zod schemas validate the forms in the browser and the requests in the API
 
-| O quê | Como |
+## Security and business rules
+
+| What | How |
 |---|---|
-| Senhas | `scrypt` com salt aleatório (nativo do Node), comparadas em tempo constante |
-| Sessão | Access token JWT de **15 min** só na memória do navegador, e refresh token aleatório em cookie **httpOnly + SameSite=Strict** |
-| Refresh | **Rotação:** cada refresh token vale uma vez, e no banco fica só o hash SHA-256 dele. O logout revoga o token |
-| Força bruta | Limite de tentativas de login por IP, e a mesma mensagem para e-mail inexistente e senha errada |
-| Permissões | Rotas do capitão bloqueadas no back-end (403), não só escondidas no front |
-| Concorrência | O empréstimo trava a linha do componente (`SELECT ... FOR UPDATE`): dois pedidos simultâneos pela última peça não passam juntos |
+| Passwords | `scrypt` with a random salt (native Node crypto), compared in constant time |
+| Session | 15-minute JWT access token kept **only in memory**, plus a random refresh token in an **httpOnly + SameSite=Strict** cookie |
+| Refresh | **Rotation:** each refresh token works once and only its SHA-256 hash is stored; logout revokes it |
+| Brute force | Per-IP login rate limit (`X-Forwarded-For` is honoured only with `TRUST_PROXY=true`), and the same message for unknown e-mail and wrong password |
+| Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
+| Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`): two requests for the last unit never both succeed |
+| Search | `%` and `_` are escaped, so searching for them is literal instead of matching everything |
+| Startup | Migrations run under a PostgreSQL advisory lock, so several replicas starting together migrate and seed only once |
 
-## Arquitetura
+## Architecture
 
 ```mermaid
 flowchart LR
     subgraph web [apps/web · React]
-      UI[Páginas + React Hook Form] --> Q[TanStack Query]
-      Q --> C[cliente HTTP<br/>renova o token sozinho]
+      UI[Pages + React Hook Form] --> Q[TanStack Query]
+      Q --> C[HTTP client<br/>silent token refresh]
     end
     subgraph api [apps/api · Fastify]
-      R[Rotas + Zod] --> D[Drizzle ORM]
+      R[Routes + Zod] --> D[Drizzle ORM]
+      H["/api/health · /api/health/ready"]
     end
-    S[packages/shared<br/>schemas Zod e tipos] -.-> UI
+    S[packages/shared<br/>Zod schemas and types] -.-> UI
     S -.-> R
     C -- "/api (JWT + cookie)" --> R
     D --> P[(PostgreSQL)]
+    H -.->|select 1| P
 ```
 
-| Camada | Tecnologias |
+In Docker, nginx serves the built front-end and proxies `/api/` to the API, so the refresh cookie stays same-site.
+
+```mermaid
+flowchart LR
+    B([Browser]) -- ":8080" --> N[nginx<br/>static files + /api proxy]
+    N -- "/api" --> A[API :3333]
+    A --> DB[(PostgreSQL 18)]
+```
+
+| Layer | Technologies |
 |---|---|
 | Front-end | React 19, TypeScript, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS |
 | Back-end | Node.js 24, Fastify 5, Drizzle ORM, PostgreSQL 18, JWT, Zod |
-| Testes | Vitest, Testing Library, MSW, PostgreSQL real na API |
+| Tests | Vitest, Testing Library, MSW, a real PostgreSQL database for the API |
 | Infra | npm workspaces (monorepo), Docker, nginx, GitHub Actions, GitHub Pages |
 
-```text
-apps/api/        API Fastify (rotas, autenticação, banco, migrations SQL)
-apps/web/        front-end React (páginas, cliente HTTP, API simulada para a demo)
-packages/shared/ schemas de validação e tipos usados pelos dois lados
-```
+### API
 
-## Como rodar
+All routes except auth and health require `Authorization: Bearer <access token>`.
 
-**Tudo com Docker** (PostgreSQL + API + front com nginx):
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| `POST` | `/api/auth/login` · `/refresh` · `/logout` | anyone | rate-limited login; refresh rotates the cookie |
+| `GET` | `/api/auth/me` | signed in | current user |
+| `GET` | `/api/components?search=&category=` | signed in | available and on-loan quantities computed in SQL |
+| `POST` `PUT` `DELETE` | `/api/components[/:id]` | captain | quantity cannot drop below what is on loan; components with loan history cannot be deleted |
+| `GET` | `/api/loans?status=open\|returned\|overdue&mine=` | signed in | members only see their own |
+| `GET` | `/api/loans/:id` | owner or captain | `403` for other members, `404` if missing |
+| `POST` | `/api/loans` | signed in | `422` when asking for more than is available |
+| `POST` | `/api/loans/:id/return` | owner or captain | `422` if already returned |
+| `GET` | `/api/dashboard` | signed in | |
+| `GET` `POST` | `/api/members` | captain | |
+| `GET` | `/api/health` | anyone | liveness: the process is up |
+| `GET` | `/api/health/ready` | anyone | readiness: `503` while the database is unreachable |
+
+Errors always have the shape `{ "error": "...", "details"?: { field: [messages] } }`.
+
+## Running locally
+
+**Everything with Docker** (PostgreSQL + API + front-end behind nginx):
 
 ```bash
 docker compose up --build
 ```
 
-Depois abra http://localhost:8080 e entre com `capitao@almox.dev` ou `ana@almox.dev` (senha `robotica123`).
+Open http://localhost:8080 and sign in as `capitao@almox.dev` (captain) or `ana@almox.dev` (member), password `robotica123`. The front-end container starts only after the API reports ready.
 
-**Em modo desenvolvimento:**
+**Development mode:**
 
 ```bash
 npm install
 docker compose up -d db
-npm run db:seed                         # migrations + dados de exemplo
-JWT_SECRET=um-segredo-com-pelo-menos-32-caracteres npm run dev:api
+npm run db:seed                         # migrations + sample data
+JWT_SECRET=a-secret-with-at-least-32-characters npm run dev:api
 npm run dev:web                         # http://localhost:5173
 ```
 
-## Testes
+## Configuration
+
+The API validates its environment at startup and exits with a message naming each invalid variable. Empty values count as unset.
+
+| Variable | Default | Description |
+|---|---|---|
+| `JWT_SECRET` | *(required)* | at least 32 characters |
+| `DATABASE_URL` | `postgres://almox:almox@localhost:5432/almox` | must be a `postgres://` / `postgresql://` URL |
+| `HOST` / `PORT` | `0.0.0.0` / `3333` | listen address |
+| `CORS_ORIGIN` | `http://localhost:5173` | comma-separated list of `http(s)://host[:port]` origins (spaces are trimmed) |
+| `LOGIN_RATE_LIMIT` | `10` | login attempts per minute per client IP |
+| `TRUST_PROXY` | `false` | read the client IP from `X-Forwarded-For`; enable only behind a proxy (it is on in `docker-compose.yml`) |
+| `SEED_DEMO` | `false` | load the sample team when the database is empty |
+| `NODE_ENV` | `development` | `production` enables secure cookies and disables request logs |
+| `VITE_API_URL` | *(same origin)* | front-end build: API base URL |
+
+## Tests
 
 ```bash
-npm test
+npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-São 35 testes no total.
+73 tests in total; every API test file creates and drops its own database.
 
-**API (24 testes, contra PostgreSQL real):**
-- login, validação e mensagem igual para e-mail ou senha errados
-- token inválido, rotação e revogação do refresh, limite de tentativas
-- permissões de capitão e membro
-- cálculo do disponível, empréstimo acima do estoque e devolução por terceiros
-- atrasos, cadastro de membros
-- **dois empréstimos simultâneos pela última unidade:** só um passa
-- **quatro réplicas subindo juntas:** as migrations e o seed rodam uma vez só (advisory lock no PostgreSQL)
-- atrás de proxy, o limite de login vale por cliente (`X-Forwarded-For`, com `TRUST_PROXY=true`)
-- o banco derrubando as conexões (reinício, failover) não derruba a API
+**API (41 tests, real PostgreSQL):**
+- login, validation and the same message for wrong e-mail or password
+- invalid token, refresh rotation and revocation, login rate limit (also behind a proxy)
+- captain/member permissions, including reading a single loan
+- available-stock math, borrowing more than available, returns by someone else
+- overdue loans, member registration
+- **two concurrent loans for the last unit:** only one succeeds
+- **four replicas starting together:** migrations and seed run once (advisory lock)
+- the database dropping connections does not crash the API
+- liveness vs. readiness with the database up and down, CORS with several origins
+- environment parsing (defaults, empty values, invalid port/URL/boolean)
 
-**Front (11 testes, com MSW simulando a API):**
-- validação do formulário e erro do servidor no login
-- redirecionamento depois do login para a página pedida
-- rotas protegidas
-- cadastro, busca e empréstimo de componentes
-- renovação automática do token expirado
+**Front-end (16 tests, MSW mocking the API):**
+- login form validation and server errors, redirect to the requested page, protected routes
+- registering, searching and borrowing components
+- silent renewal of an expired access token
+- HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-O GitHub Actions roda lint, tipos, testes (com PostgreSQL 18) e build, constrói as duas imagens Docker e publica a demonstração no GitHub Pages.
+**Shared schemas (16 tests):** normalisation and limits of every form.
 
-O deploy em Kubernetes (Helm + Terraform, testado num cluster de verdade na CI) fica no repositório [infra-kubernetes-terraform](https://github.com/Kauan-V-Marques/infra-kubernetes-terraform).
+GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds both Docker images and publishes the demo to GitHub Pages.
+
+The Kubernetes deployment (Helm + Terraform, tested on a real cluster in CI) lives in [infra-kubernetes-terraform](https://github.com/Kauan-V-Marques/infra-kubernetes-terraform).
+
+## Project structure
+
+```text
+apps/api/          Fastify API
+  src/auth/        login, JWT plugin, password hashing
+  src/routes/      components, loans, dashboard, members
+  src/db/          Drizzle schema, migrations runner, seed
+  drizzle/         generated SQL migrations
+  test/            integration tests against PostgreSQL
+apps/web/          React front-end
+  src/api/         HTTP client (token refresh, error handling) and TanStack Query hooks
+  src/pages/       dashboard, components, loans, members, login
+  src/mocks/       MSW handlers (tests and the GitHub Pages demo)
+packages/shared/   Zod schemas and response types used by both sides
+```
 
 ---
 
 <details>
-<summary>English</summary>
+<summary>Português</summary>
 
-### Robotics Team Parts Inventory
+### Almoxarifado da Equipe de Robótica
 
-A **full-stack TypeScript** app (React + Fastify + PostgreSQL) to manage a robotics team's parts inventory and loans.
+Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para controlar os componentes de uma equipe de robótica e os empréstimos.
 
-- Role-based access (captain/member), enforced on the API
-- Secure auth: scrypt password hashing, 15-minute JWT access tokens kept in memory, rotating refresh tokens in httpOnly SameSite=Strict cookies (only SHA-256 hashes stored), login rate limiting
-- Row-level locking prevents concurrent loans from overdrawing stock (covered by a test)
-- Shared Zod schemas validate both the forms and the API
-- 32 tests (API against real PostgreSQL, front-end with Testing Library + MSW), Docker images, CI and a live demo on GitHub Pages with an in-browser mocked API
+- Dois papéis (capitão e membro), com as permissões garantidas na API
+- Autenticação segura: senhas com scrypt, access token JWT de 15 minutos só na memória, refresh token com rotação em cookie httpOnly SameSite=Strict (no banco fica só o hash SHA-256) e limite de tentativas de login
+- Trava de linha no PostgreSQL: dois empréstimos simultâneos nunca levam mais do que existe (coberto por teste)
+- Os mesmos schemas Zod validam os formulários e a API
+- 73 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 
 </details>
 
 ---
 
 <p align="center">
-  Feito por <a href="https://github.com/Kauan-V-Marques"><b>Kauan Victor Marques</b></a> ·
-  <a href="https://kauan-v-marques.github.io/curriculo/">Currículo</a> ·
-  <a href="https://github.com/Kauan-V-Marques?tab=repositories">Mais projetos</a>
+  Made by <a href="https://github.com/Kauan-V-Marques"><b>Kauan Victor Marques</b></a> ·
+  <a href="https://kauan-v-marques.github.io/curriculo/">Résumé</a> ·
+  <a href="https://github.com/Kauan-V-Marques?tab=repositories">More projects</a>
 </p>
 
 <p align="center">
