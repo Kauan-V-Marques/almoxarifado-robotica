@@ -33,7 +33,7 @@ interface StoredLoan {
   returnedAt: number | null;
 }
 
-let users: (User & { password: string; blocked?: boolean })[] = [];
+let users: (User & { password: string; blocked?: boolean; stockIds?: number[] })[] = [];
 let stocks: { id: number; name: string }[] = [];
 let components: StoredComponent[] = [];
 let loans: StoredLoan[] = [];
@@ -43,8 +43,8 @@ export function resetMockData() {
   const now = Date.now();
   users = [
     { id: 1, name: 'Capitã Demo', email: 'capitao@almox.dev', role: 'captain', password: PASSWORD },
-    { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', password: PASSWORD },
-    { id: 3, name: 'Bruno Lima', email: 'bruno@almox.dev', role: 'member', password: PASSWORD },
+    { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', password: PASSWORD, stockIds: [1, 2] },
+    { id: 3, name: 'Bruno Lima', email: 'bruno@almox.dev', role: 'member', password: PASSWORD, stockIds: [5] },
   ];
   stocks = DEFAULT_STOCKS.map((name, index) => ({ id: index + 1, name }));
   components = [
@@ -119,6 +119,7 @@ const toMember = (u: (typeof users)[number]): Member => ({
   blocked: u.blocked ?? false,
   owner: u.id === 1,
   openLoans: loans.filter((l) => l.userId === u.id && l.returnedAt === null).length,
+  stocks: stocks.filter((s) => u.stockIds?.includes(s.id)).sort((a, b) => a.name.localeCompare(b.name)),
 });
 
 /** Mesmas verificações das rotas de capitão: devolve o erro, ou null se pode seguir */
@@ -309,9 +310,12 @@ export const handlers = [
     if (!parsed.success) return validationError(parsed.error);
     const target = users.find((u) => u.id === Number(params.id));
     if (!target) return error(404, 'Membro não encontrado.');
+    const { stockIds, ...access } = parsed.data;
+    if (stockIds) target.stockIds = stockIds;
+    if (Object.keys(access).length === 0) return HttpResponse.json(toMember(target));
     if (target.id === 1) return error(422, 'A conta do capitão principal não pode ser alterada.');
     if (target.id === currentUser(request)!.id) return error(422, 'Você não pode alterar a sua própria conta por aqui.');
-    Object.assign(target, parsed.data);
+    Object.assign(target, access);
     return HttpResponse.json(toMember(target));
   }),
 

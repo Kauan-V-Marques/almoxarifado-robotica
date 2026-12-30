@@ -40,8 +40,9 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 ## Features
 
 - **Several stockrooms:** Eletrônica, Seguidor de linha, Combate, Hockey, Sumô, Sumô Jr and Gestão come ready; captains create, rename and delete others, and the same part can exist in more than one
+- **Team by category:** people belong to one or more of the same categories as the stockrooms, and the captain filters the team by them
 - **Two roles:**
-  - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete)
+  - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
   - a **member** borrows and returns only their own items
 - **Accounts:** sign in with Google, or create an account with e-mail confirmation; password reset by e-mail
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
@@ -124,7 +125,7 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `POST` | `/api/loans/:id/return` | owner or captain | `422` if already returned |
 | `GET` | `/api/dashboard` | signed in | |
 | `GET` `POST` | `/api/members` | captain | accounts with role, block and open loans |
-| `PATCH` `DELETE` | `/api/members/:id` | captain | change role, block or unblock; an account with open loans cannot be deleted |
+| `PATCH` `DELETE` | `/api/members/:id` | captain | change role, block or unblock, set categories; an account with open loans cannot be deleted |
 | `GET` | `/api/health` | anyone | liveness: the process is up |
 | `GET` | `/api/health/ready` | anyone | readiness: `503` while the database is unreachable |
 
@@ -209,9 +210,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-143 tests in total; every API test file creates and drops its own database.
+145 tests in total; every API test file creates and drops its own database.
 
-**API (95 tests, real PostgreSQL):**
+**API (96 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -229,7 +230,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (30 tests, MSW mocking the API):**
+**Front-end (31 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
@@ -276,8 +277,8 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Trava de linha no PostgreSQL: dois empréstimos simultâneos nunca levam mais do que existe (coberto por teste)
 - Os mesmos schemas Zod validam os formulários e a API
 - Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
-- Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear e apagar
-- 143 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
+- 145 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

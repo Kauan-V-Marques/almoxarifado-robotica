@@ -2,7 +2,7 @@ import { DEFAULT_STOCKS } from '@almox/shared';
 
 import { hashPassword } from '../auth/password.js';
 import type { Database } from './client.js';
-import { components, emailTokens, loans, refreshTokens, stocks, users } from './schema.js';
+import { components, emailTokens, loans, refreshTokens, stocks, users, userStocks } from './schema.js';
 
 export const DEMO_PASSWORD = 'robotica123';
 
@@ -29,6 +29,12 @@ export async function seed(db: Database) {
 
   const stockRows = await db.insert(stocks).values(DEFAULT_STOCKS.map((name) => ({ name }))).returning();
   const stock = (name: (typeof DEFAULT_STOCKS)[number]) => stockRows.find((s) => s.name === name)!.id;
+
+  await db.insert(userStocks).values([
+    { userId: ana!.id, stockId: stock('Seguidor de linha') },
+    { userId: ana!.id, stockId: stock('Eletrônica') },
+    { userId: bruno!.id, stockId: stock('Sumô') },
+  ]);
 
   const items = await db
     .insert(components)

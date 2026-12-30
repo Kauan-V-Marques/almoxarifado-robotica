@@ -42,6 +42,10 @@ describe('contas da equipe', () => {
       owner: false,
       blocked: false,
       openLoans: 1,
+      stocks: [
+        { id: await ctx.stockId('Eletrônica'), name: 'Eletrônica' },
+        { id: await ctx.stockId('Seguidor de linha'), name: 'Seguidor de linha' },
+      ],
     });
   });
 
@@ -122,6 +126,22 @@ describe('contas da equipe', () => {
     expect((await patch(owner.id, { blocked: true }, auth)).statusCode).toBe(422);
     expect((await remove(owner.id, auth)).statusCode).toBe(422);
     expect((await patch(ana.id, {})).statusCode).toBe(400);
+  });
+
+  it('o capitão define as categorias de qualquer conta, inclusive a própria; excluir a categoria tira as pessoas dela', async () => {
+    const [combate, sumo] = [await ctx.stockId('Combate'), await ctx.stockId('Sumô Jr')];
+    const names = (member: Member) => member.stocks.map((s) => s.name);
+    const [ana, owner] = [await find(ANA), await find(CAPTAIN)];
+
+    expect(names((await patch(ana.id, { stockIds: [sumo, combate, combate] })).json())).toEqual(['Combate', 'Sumô Jr']);
+    expect(names((await patch(owner.id, { stockIds: [combate] })).json())).toEqual(['Combate']);
+    expect((await patch(ana.id, { stockIds: [999_999] })).statusCode).toBe(409);
+    expect(names(await find(ANA))).toEqual(['Combate', 'Sumô Jr']);
+
+    await ctx.app.inject({ method: 'DELETE', url: `/api/stocks/${combate}`, headers: captain });
+    expect(names(await find(ANA))).toEqual(['Sumô Jr']);
+    expect(names((await patch(ana.id, { stockIds: [] })).json())).toEqual([]);
+    expect((await patch(999_999, { stockIds: [] })).statusCode).toBe(404);
   });
 
   it('dois capitães que se rebaixam ao mesmo tempo: só um consegue', async () => {

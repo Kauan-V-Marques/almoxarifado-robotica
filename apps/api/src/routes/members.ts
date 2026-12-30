@@ -1,11 +1,11 @@
 import { idSchema, type Member, memberUpdateSchema, newMemberSchema } from '@almox/shared';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { hashPassword } from '../auth/password.js';
 import type { Database } from '../db/client.js';
-import { emailTokens, loans, refreshTokens, users } from '../db/schema.js';
+import { emailTokens, loans, refreshTokens, stocks, users, userStocks } from '../db/schema.js';
 import { businessRule, forbidden, notFound } from '../errors.js';
 
 const idParam = z.object({ id: idSchema });
@@ -29,8 +29,15 @@ export function memberRoutes(db: Database, captainEmail?: string) {
       .where(and(isNull(users.deletedAt), id === undefined ? undefined : eq(users.id, id)))
       .groupBy(users.id)
       .orderBy(asc(users.name));
+    const memberships = await db
+      .select({ userId: userStocks.userId, id: stocks.id, name: stocks.name })
+      .from(userStocks)
+      .innerJoin(stocks, eq(stocks.id, userStocks.stockId))
+      .where(inArray(userStocks.userId, rows.map((row) => row.id)))
+      .orderBy(asc(stocks.name));
     return rows.map(({ blockedAt, ...user }) => ({
       ...user,
+      stocks: memberships.filter((m) => m.userId === user.id).map(({ id, name }) => ({ id, name })),
       blocked: blockedAt !== null,
       owner: user.email === captainEmail,
     }));
@@ -58,6 +65,21 @@ export function memberRoutes(db: Database, captainEmail?: string) {
     return target;
   }
 
+  /** Categorias valem para qualquer conta, até a própria: elas organizam a equipe, não dão permissões. */
+  async function setStocks(id: number, stockIds: number[]) {
+    await db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.id, id), isNull(users.deletedAt)))
+        .for('update');
+      if (!target) throw notFound('Membro');
+      await tx.delete(userStocks).where(eq(userStocks.userId, id));
+      const unique = [...new Set(stockIds)];
+      if (unique.length > 0) await tx.insert(userStocks).values(unique.map((stockId) => ({ userId: id, stockId })));
+    });
+  }
+
   return async (app: FastifyInstance) => {
     app.addHook('onRequest', app.authenticate);
     app.addHook('onRequest', app.requireCaptain);
@@ -76,7 +98,10 @@ export function memberRoutes(db: Database, captainEmail?: string) {
 
     app.patch('/:id', async (request) => {
       const { id } = idParam.parse(request.params);
-      const { role, blocked } = memberUpdateSchema.parse(request.body);
+      const { role, blocked, stockIds } = memberUpdateSchema.parse(request.body);
+      if (stockIds) await setStocks(id, stockIds);
+      if (role === undefined && blocked === undefined) return (await list(id))[0];
+
       await db.transaction(async (tx) => {
         await lockTarget(tx, id, Number(request.user.sub));
         await tx
@@ -106,6 +131,7 @@ export function memberRoutes(db: Database, captainEmail?: string) {
         }
         // Com histórico, a linha fica sem os dados pessoais, e o e-mail pode ser cadastrado de novo
         await tx.delete(refreshTokens).where(eq(refreshTokens.userId, id));
+        await tx.delete(userStocks).where(eq(userStocks.userId, id));
         await tx
           .update(users)
           .set({

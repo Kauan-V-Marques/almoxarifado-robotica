@@ -84,10 +84,10 @@ export const DEFAULT_STOCKS = [
 export const stockSchema = z.object({ name: z.string().trim().min(2, 'Nome muito curto').max(40, 'Nome muito longo') });
 export type StockInput = z.input<typeof stockSchema>;
 
-/** O capitão muda o papel, bloqueia ou desbloqueia uma conta. */
+/** O capitão muda o papel, bloqueia, desbloqueia ou define as categorias (estoques) de uma conta. */
 export const memberUpdateSchema = z
-  .object({ role: z.enum(ROLES).optional(), blocked: z.boolean().optional() })
-  .refine((data) => data.role !== undefined || data.blocked !== undefined, 'Nada para alterar');
+  .object({ role: z.enum(ROLES).optional(), blocked: z.boolean().optional(), stockIds: z.array(idSchema).max(100).optional() })
+  .refine((data) => Object.values(data).some((value) => value !== undefined), 'Nada para alterar');
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
 export const componentSchema = z.object({
@@ -127,6 +127,8 @@ export interface Member extends User {
   /** Capitão principal (CAPTAIN_EMAIL): ninguém bloqueia, rebaixa nem apaga */
   owner: boolean;
   openLoans: number;
+  /** Categorias da equipe de que participa (as mesmas dos estoques) */
+  stocks: { id: number; name: string }[];
 }
 
 export interface Stock {

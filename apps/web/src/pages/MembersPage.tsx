@@ -1,14 +1,15 @@
 import { type Member, type NewMemberInput, newMemberSchema } from '@almox/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Trash2 } from 'lucide-react';
+import { Tags, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { ApiRequestError } from '../api/client';
 import { messageOf } from '../api/errors';
-import { useCreateMember, useDeleteMember, useMembers, useUpdateMember } from '../api/queries';
+import { useCreateMember, useDeleteMember, useMembers, useStocks, useUpdateMember } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { FilterChips } from '../components/FilterChips';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
 
 type Action = 'promote' | 'demote' | 'block' | 'delete';
@@ -73,7 +74,43 @@ function ConfirmDialog({ member, action, onClose }: { member: Member; action: Ac
   );
 }
 
-function MemberRow({ member, onAction }: { member: Member; onAction: (action: Action) => void }) {
+/** Em que categorias da equipe a pessoa está: as mesmas dos estoques. */
+function StocksForm({ member, onClose }: { member: Member; onClose: () => void }) {
+  const { data: stocks = [] } = useStocks();
+  const update = useUpdateMember();
+  const [selected, setSelected] = useState(() => member.stocks.map((stock) => stock.id));
+
+  return (
+    <Modal title={`Categorias de ${member.name}`} onClose={onClose}>
+      <div className="flex flex-col gap-4 text-sm">
+        <div className="flex max-h-72 flex-col overflow-y-auto">
+          {stocks.map((stock) => (
+            <label key={stock.id} className="flex items-center gap-2 py-1.5">
+              <input
+                type="checkbox"
+                className="size-4 accent-orange-600"
+                checked={selected.includes(stock.id)}
+                onChange={(event) =>
+                  setSelected(event.target.checked ? [...selected, stock.id] : selected.filter((id) => id !== stock.id))
+                }
+              />
+              {stock.name}
+            </label>
+          ))}
+        </div>
+        {update.error && <ErrorMessage>{messageOf(update.error)}</ErrorMessage>}
+        <Button
+          disabled={update.isPending}
+          onClick={() => update.mutate({ id: member.id, data: { stockIds: selected } }, { onSuccess: onClose })}
+        >
+          Salvar
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function MemberRow({ member, onAction }: { member: Member; onAction: (action: Action | 'stocks') => void }) {
   const { user } = useAuth();
   const update = useUpdateMember();
   const isSelf = member.id === user?.id;
@@ -85,6 +122,13 @@ function MemberRow({ member, onAction }: { member: Member; onAction: (action: Ac
           {member.name} {isSelf && <span className="font-normal text-zinc-500">(você)</span>}
         </p>
         <p className="text-zinc-500">{member.email}</p>
+        <p className="mt-1 flex flex-wrap gap-1">
+          {member.stocks.map((stock) => (
+            <Badge key={stock.id} tone="gray">
+              {stock.name}
+            </Badge>
+          ))}
+        </p>
         {member.openLoans > 0 && <p className="text-zinc-500">{member.openLoans} empréstimo(s) em aberto</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -92,6 +136,9 @@ function MemberRow({ member, onAction }: { member: Member; onAction: (action: Ac
         <Badge tone={member.role === 'captain' ? 'orange' : 'gray'}>
           {member.owner ? 'Capitão principal' : member.role === 'captain' ? 'Capitão' : 'Membro'}
         </Badge>
+        <Button variant="secondary" onClick={() => onAction('stocks')}>
+          <Tags size={16} /> Categorias
+        </Button>
         {!isSelf && !member.owner && (
           <>
             <Button variant="secondary" onClick={() => onAction(member.role === 'captain' ? 'demote' : 'promote')}>
@@ -121,7 +168,9 @@ function MemberRow({ member, onAction }: { member: Member; onAction: (action: Ac
 }
 
 export function MembersPage() {
-  const [pending, setPending] = useState<{ member: Member; action: Action } | null>(null);
+  const [pending, setPending] = useState<{ member: Member; action: Action | 'stocks' } | null>(null);
+  const [filter, setFilter] = useState<number | 'sem' | null>(null);
+  const { data: stocks = [] } = useStocks();
   const { data, isLoading } = useMembers();
   const create = useCreateMember();
   const {
@@ -143,39 +192,59 @@ export function MembersPage() {
     }
   });
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <Card title={data ? `Contas (${data.length})` : 'Contas'}>
-        {isLoading ? (
-          <Loading />
-        ) : (
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {data?.map((member) => (
-              <MemberRow key={member.id} member={member} onAction={(action) => setPending({ member, action })} />
-            ))}
-          </ul>
-        )}
-      </Card>
+  const inFilter = (member: Member, value: typeof filter) =>
+    value === null || (value === 'sem' ? member.stocks.length === 0 : member.stocks.some((s) => s.id === value));
+  const shown = (data ?? []).filter((member) => inFilter(member, filter));
+  const option = (value: typeof filter, name: string) => ({
+    value,
+    name: `${name} (${(data ?? []).filter((member) => inFilter(member, value)).length})`,
+  });
 
-      <Card title="Cadastrar membro">
-        <form onSubmit={onSubmit} className="flex flex-col gap-3 p-4" noValidate>
-          <Field label="Nome" error={errors.name?.message} {...register('name')} />
-          <Field label="E-mail" type="email" error={errors.email?.message} {...register('email')} />
-          <Field
-            label="Senha inicial"
-            type="password"
-            autoComplete="new-password"
-            error={errors.password?.message}
-            {...register('password')}
-          />
-          {create.error && <ErrorMessage>{(create.error as ApiRequestError).message}</ErrorMessage>}
-          {create.isSuccess && <p className="text-sm text-emerald-700 dark:text-emerald-400">Membro cadastrado.</p>}
-          <Button type="submit" disabled={isSubmitting}>
-            Cadastrar
-          </Button>
-        </form>
-      </Card>
-      {pending && <ConfirmDialog {...pending} onClose={() => setPending(null)} />}
+  return (
+    <div className="flex flex-col gap-4">
+      <FilterChips
+        label="Categoria"
+        value={filter}
+        onChange={setFilter}
+        options={[option(null, 'Todos'), ...stocks.map((s) => option(s.id, s.name)), option('sem', 'Sem categoria')]}
+      />
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+        <Card title={data ? `Contas (${shown.length})` : 'Contas'}>
+          {data && shown.length === 0 && <p className="p-4 text-sm text-zinc-500">Ninguém nesta categoria.</p>}
+          {isLoading ? (
+            <Loading />
+          ) : (
+            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {shown.map((member) => (
+                <MemberRow key={member.id} member={member} onAction={(action) => setPending({ member, action })} />
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Cadastrar membro">
+          <form onSubmit={onSubmit} className="flex flex-col gap-3 p-4" noValidate>
+            <Field label="Nome" error={errors.name?.message} {...register('name')} />
+            <Field label="E-mail" type="email" error={errors.email?.message} {...register('email')} />
+            <Field
+              label="Senha inicial"
+              type="password"
+              autoComplete="new-password"
+              error={errors.password?.message}
+              {...register('password')}
+            />
+            {create.error && <ErrorMessage>{(create.error as ApiRequestError).message}</ErrorMessage>}
+            {create.isSuccess && <p className="text-sm text-emerald-700 dark:text-emerald-400">Membro cadastrado.</p>}
+            <Button type="submit" disabled={isSubmitting}>
+              Cadastrar
+            </Button>
+          </form>
+        </Card>
+      </div>
+      {pending?.action === 'stocks' && <StocksForm member={pending.member} onClose={() => setPending(null)} />}
+      {pending && pending.action !== 'stocks' && (
+        <ConfirmDialog member={pending.member} action={pending.action} onClose={() => setPending(null)} />
+      )}
     </div>
   );
 }

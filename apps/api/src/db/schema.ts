@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
+import { check, index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['captain', 'member']);
 /** signup: confirma o e-mail e só então cria a conta. reset: define uma senha nova. */
@@ -73,6 +73,20 @@ export const stocks = pgTable(
   },
   // "Sumô" e "sumô" são o mesmo estoque
   (t) => [uniqueIndex('stocks_name_unique').on(sql`lower(${t.name})`)],
+);
+
+/** Categorias da equipe de cada pessoa: as mesmas dos estoques, e pode ser mais de uma */
+export const userStocks = pgTable(
+  'user_stocks',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    stockId: integer('stock_id')
+      .notNull()
+      .references(() => stocks.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.stockId] }), index('user_stocks_stock_idx').on(t.stockId)],
 );
 
 export const components = pgTable(

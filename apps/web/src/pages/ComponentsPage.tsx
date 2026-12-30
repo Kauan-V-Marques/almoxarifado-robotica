@@ -17,6 +17,7 @@ import type { z } from 'zod';
 import { ApiRequestError } from '../api/client';
 import { useBorrow, useComponents, useSaveComponent, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { FilterChips } from '../components/FilterChips';
 import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
 
@@ -173,22 +174,12 @@ export function ComponentsPage() {
         )}
       </div>
 
-      <div role="group" aria-label="Estoque" className="flex flex-wrap gap-2">
-        {[{ id: null, name: 'Todos' }, ...stocks].map((stock) => (
-          <button
-            key={stock.id ?? 'todos'}
-            aria-pressed={stockId === stock.id}
-            onClick={() => setStockId(stock.id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              stockId === stock.id
-                ? 'bg-orange-600 text-white'
-                : 'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300'
-            }`}
-          >
-            {stock.name}
-          </button>
-        ))}
-      </div>
+      <FilterChips
+        label="Estoque"
+        value={stockId}
+        onChange={setStockId}
+        options={[{ value: null, name: 'Todos' }, ...stocks.map(({ id, name }) => ({ value: id, name }))]}
+      />
 
       <div className="flex flex-wrap gap-3">
         <div className="relative min-w-60 flex-1">
