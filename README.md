@@ -63,7 +63,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 | Brute force | Per-IP login rate limit (`X-Forwarded-For` is honoured only with `TRUST_PROXY=true`), and the same message for unknown e-mail and wrong password |
 | Accounts | Role and block are read from the database on every request, so a change takes effect immediately, not when the 15-minute token expires; nobody can change their own account or the main captain's (`CAPTAIN_EMAIL`); deleting an account with loan history erases its personal data and keeps the loans |
 | Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
-| Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`): two requests for the last unit never both succeed |
+| Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`) and only then, in a second statement, adds up what is on loan: two requests for the last unit never both succeed |
 | Search | `%` and `_` are escaped, so searching for them is literal instead of matching everything |
 | Startup | Migrations run under a PostgreSQL advisory lock, so several replicas starting together migrate and seed only once |
 
@@ -209,9 +209,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-142 tests in total; every API test file creates and drops its own database.
+143 tests in total; every API test file creates and drops its own database.
 
-**API (94 tests, real PostgreSQL):**
+**API (95 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -277,7 +277,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Os mesmos schemas Zod validam os formulários e a API
 - Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear e apagar
-- 142 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 143 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

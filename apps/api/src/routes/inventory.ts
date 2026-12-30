@@ -73,6 +73,17 @@ export async function listComponents(db: Database, filter: { search?: string; ca
   return rows.map(toComponent);
 }
 
+/**
+ * Trava o componente e só depois soma os empréstimos, em dois comandos: num só, quem esperou
+ * pela trava ainda veria a soma de antes, e dois pedidos levariam a mesma última unidade.
+ */
+async function lockComponent(tx: Pick<Database, 'select'>, id: number) {
+  const [component] = await tx.select().from(components).where(eq(components.id, id)).for('update');
+  if (!component) throw notFound('Componente');
+  const [loaned] = await tx.select({ onLoan }).from(components).where(eq(components.id, id));
+  return { ...component, onLoan: loaned!.onLoan };
+}
+
 async function findStockName(db: Database, id: number): Promise<string> {
   const [stock] = await db.select({ name: stocks.name }).from(stocks).where(eq(stocks.id, id));
   if (!stock) throw notFound('Estoque');
@@ -147,12 +158,7 @@ export function inventoryRoutes(db: Database) {
       const stockName = await findStockName(db, data.stockId);
 
       return db.transaction(async (tx) => {
-        const [current] = await tx
-          .select({ ...getTableColumns(components), onLoan })
-          .from(components)
-          .where(eq(components.id, id))
-          .for('update');
-        if (!current) throw notFound('Componente');
+        const current = await lockComponent(tx, id);
         if (data.quantity < current.onLoan) {
           throw businessRule(`Há ${current.onLoan} unidade(s) emprestada(s); a quantidade não pode ficar abaixo disso.`);
         }
@@ -199,13 +205,7 @@ export function inventoryRoutes(db: Database) {
 
       const loanId = await db.transaction(async (tx) => {
         // Trava o componente: dois pedidos ao mesmo tempo não conseguem pegar a mesma peça
-        const [component] = await tx
-          .select({ ...getTableColumns(components), onLoan })
-          .from(components)
-          .where(eq(components.id, data.componentId))
-          .for('update');
-        if (!component) throw notFound('Componente');
-
+        const component = await lockComponent(tx, data.componentId);
         const available = component.quantity - component.onLoan;
         if (data.quantity > available) {
           throw businessRule(`Só há ${available} unidade(s) de ${component.name} disponível(is).`);

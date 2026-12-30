@@ -1,5 +1,5 @@
 import type { ComponentItem, Loan } from '@almox/shared';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { escapeLike } from '../src/routes/inventory.js';
 import { ANA, BRUNO, CAPTAIN, createTestContext, login, type TestContext } from './helpers.js';
@@ -156,6 +156,34 @@ describe('empréstimos', () => {
 
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 422]);
     expect((await component('FER-SOLDA60', ana.auth)).available).toBe(1);
+  });
+
+  it('quem esperou pela trava conta o empréstimo que acabou de ser feito', async () => {
+    const { auth } = await login(ctx.app, ANA);
+    const solda = await component('FER-SOLDA60', auth); // 3 unidades, nenhuma emprestada
+    const other = await ctx.db.$client.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT 1 FROM components WHERE id = $1 FOR UPDATE', [solda.id]);
+      const waiting = borrow(auth, solda.id, 2);
+      await vi.waitFor(async () => {
+        const { rows } = await ctx.db.$client.query(
+          "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        );
+        expect(rows).toHaveLength(1);
+      });
+      await other.query(
+        `INSERT INTO loans (component_id, user_id, quantity, purpose, due_at)
+         SELECT $1, id, 2, 'Outro pedido', now() + interval '7 days' FROM users WHERE email = $2`,
+        [solda.id, BRUNO],
+      );
+      await other.query('COMMIT');
+
+      expect((await waiting).statusCode).toBe(422);
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
   });
 
   it('membro vê só os próprios empréstimos; o capitão vê todos', async () => {
