@@ -159,7 +159,7 @@ flowchart LR
 
 All four services below have a free plan that covers this app, without a paid domain.
 
-1. **Database (Neon):** sign up at [neon.tech](https://neon.tech) → *New project* (region *AWS US East 1 (N. Virginia)*, next to the Render service) → *Connect* → copy the connection string. It can be pasted as is.
+1. **Database (Neon):** sign up at [neon.tech](https://neon.tech) → *New project* (region *AWS US East 1 (N. Virginia)*, next to the Render service) → *Connect* → turn *Connection pooling* **off** → copy the connection string. The startup lock is held by a database session, which a transaction pooler does not preserve.
 2. **E-mail (Brevo):** sign up at [brevo.com](https://www.brevo.com) → *Senders* → add and confirm your address → *SMTP & API* → *API keys* → create a key. Free Render services block SMTP, so the API uses Brevo's HTTPS endpoint. Without your own domain Brevo replaces the visible sender address, and messages are more likely to land in spam.
 3. **App (Render):** sign up at [render.com](https://render.com) with GitHub → *New* → *Blueprint* → pick this repository → fill in `DATABASE_URL`, `CAPTAIN_EMAIL` (your e-mail), `BREVO_API_KEY` and `MAIL_FROM` (the confirmed sender). Leave the Google fields empty for now → *Deploy Blueprint*.
 4. **Google:** in the [Google Cloud console](https://console.cloud.google.com/auth/overview) create a project → configure the consent screen (*External*, no extra scopes) → *Publish app*, so anyone can sign in → *Clients* → *Create client* → *Web application* → authorized redirect URI `https://<service-name>.onrender.com/api/auth/google/callback`. Paste the client ID and secret into `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Render's *Environment* tab.
