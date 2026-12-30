@@ -51,8 +51,12 @@ export const componentSchema = z.object({
 });
 export type ComponentInput = z.input<typeof componentSchema>;
 
+// Os ids são "serial" (inteiro de 32 bits): um valor maior faria o PostgreSQL falhar com erro 500
+const MAX_ID = 2_147_483_647;
+export const idSchema = z.coerce.number().int().positive().max(MAX_ID, 'Id fora do intervalo');
+
 export const loanSchema = z.object({
-  componentId: z.coerce.number().int().positive(),
+  componentId: idSchema,
   quantity: z.coerce.number().int('Use um número inteiro').positive('Pelo menos 1'),
   purpose: z.string().trim().min(3, 'Diga para que vai usar').max(120),
   days: z.coerce.number().int().min(1, 'Mínimo de 1 dia').max(60, 'Máximo de 60 dias'),

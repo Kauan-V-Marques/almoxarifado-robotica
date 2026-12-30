@@ -1,4 +1,12 @@
-import { CATEGORIES, type Category, type ComponentItem, componentSchema, type Loan, loanSchema } from '@almox/shared';
+import {
+  CATEGORIES,
+  type Category,
+  type ComponentItem,
+  componentSchema,
+  idSchema,
+  type Loan,
+  loanSchema,
+} from '@almox/shared';
 import { and, asc, desc, eq, getTableColumns, ilike, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -7,7 +15,7 @@ import type { Database } from '../db/client.js';
 import { components, loans, users } from '../db/schema.js';
 import { businessRule, forbidden, notFound } from '../errors.js';
 
-const idParam = z.object({ id: z.coerce.number().int().positive() });
+const idParam = z.object({ id: idSchema });
 
 /**
  * Quantidade emprestada (e ainda não devolvida) de cada componente.

@@ -186,6 +186,16 @@ describe('empréstimos', () => {
     expect(invalid.statusCode).toBe(400);
   });
 
+  it('id maior que o inteiro do PostgreSQL é dado inválido (400), não erro interno', async () => {
+    const { auth } = await login(ctx.app, ANA);
+
+    const lookup = await ctx.app.inject({ method: 'GET', url: '/api/loans/99999999999', headers: auth });
+    const created = await borrow(auth, 99_999_999_999, 1);
+
+    expect(lookup.statusCode).toBe(400);
+    expect(created.statusCode).toBe(400);
+  });
+
   it('a resposta do empréstimo criado é o próprio empréstimo, mesmo com histórico', async () => {
     const ana = await login(ctx.app, ANA);
     const motor = await component('MOT-N20-1K', ana.auth);

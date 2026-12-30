@@ -67,6 +67,11 @@ describe('loanSchema', () => {
     expect(loanSchema.safeParse({ ...base, days }).success).toBe(false);
   });
 
+  it('rejects a component id above the PostgreSQL integer range', () => {
+    expect(loanSchema.safeParse({ ...base, componentId: 2_147_483_647 }).success).toBe(true);
+    expect(loanSchema.safeParse({ ...base, componentId: 2_147_483_648 }).success).toBe(false);
+  });
+
   it('requires at least one unit', () => {
     expect(loanSchema.safeParse({ ...base, quantity: 0 }).success).toBe(false);
   });
