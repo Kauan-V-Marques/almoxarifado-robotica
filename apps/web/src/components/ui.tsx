@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, useEffect, useId } from 'react';
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 const cx = (...classes: (string | false | undefined)[]) => classes.filter(Boolean).join(' ');
 
@@ -87,6 +87,8 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
   );
 }
 
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]';
+
 interface ModalProps {
   title: string;
   onClose: () => void;
@@ -97,6 +99,30 @@ interface ModalProps {
 /** Fecha no X ou com Esc. Clicar fora não fecha: era fácil perder o que já estava digitado. */
 export function Modal({ title, onClose, size = 'md', children }: ModalProps) {
   const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  // Guardado antes de abrir: é para lá que o foco volta
+  const [opener] = useState(() => document.activeElement);
+
+  useEffect(() => {
+    // No painel, e não no primeiro campo: no celular o teclado subiria e taparia a janela
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [opener]);
+
+  /** Tab dá a volta dentro da janela, em vez de ir para a página que está atrás */
+  const keepFocus = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Tab') return;
+    const items = [...panel.current!.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.tabIndex >= 0);
+    const [first, last] = [items[0], items.at(-1)];
+    const active = document.activeElement;
+    if (event.shiftKey ? active === first || active === panel.current : active === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -104,13 +130,16 @@ export function Modal({ title, onClose, size = 'md', children }: ModalProps) {
   }, [onClose]);
 
   return (
-    <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/60 p-4 backdrop-blur-[2px]">
+    <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-zinc-950/60 p-4 backdrop-blur-[2px]">
       <div
+        ref={panel}
         role="dialog"
+        tabIndex={-1}
+        onKeyDown={keepFocus}
         aria-modal="true"
         aria-labelledby={titleId}
         className={cx(
-          'modal-panel my-auto w-full rounded-2xl bg-white p-5 shadow-2xl dark:bg-zinc-900',
+          'modal-panel my-auto w-full rounded-2xl bg-white p-5 shadow-2xl outline-none dark:bg-zinc-900',
           size === 'xl' ? 'max-w-6xl' : 'max-w-md',
         )}
       >
