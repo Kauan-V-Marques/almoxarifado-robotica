@@ -11,6 +11,7 @@ import type { Database } from './db/client.js';
 import type { Env } from './env.js';
 import { registerErrorHandler } from './errors.js';
 import { createMailer, type Mailer } from './mail.js';
+import { importRoutes } from './routes/import.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { memberRoutes } from './routes/members.js';
 import { stockRoutes } from './routes/stocks.js';
@@ -63,6 +64,7 @@ export async function buildApp(db: Database, env: Env, services: Services = {}) 
   );
   await app.register(memberRoutes(db, env.CAPTAIN_EMAIL), { prefix: '/api/members' });
   await app.register(stockRoutes(db), { prefix: '/api/stocks' });
+  await app.register(importRoutes(db), { prefix: '/api/components/import' });
   await app.register(inventoryRoutes(db), { prefix: '/api' });
 
   if (env.WEB_DIST_DIR) await registerWebApp(app, env.WEB_DIST_DIR);

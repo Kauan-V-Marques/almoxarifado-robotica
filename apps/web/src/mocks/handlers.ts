@@ -6,6 +6,7 @@ import {
   type ComponentItem,
   DEFAULT_PERMISSIONS,
   DEFAULT_STOCKS,
+  importSchema,
   type Loan,
   loanSchema,
   loginSchema,
@@ -14,6 +15,7 @@ import {
   newMemberSchema,
   type Permission,
   permissionsSchema,
+  planImport,
   type Role,
   stockSchema,
   type User,
@@ -214,6 +216,36 @@ export const handlers = [
     const created = { id: nextId++, ...parsed.data };
     components.push(created);
     return HttpResponse.json(toComponent(created), { status: 201 });
+  }),
+
+  http.post('*/api/components/import', async ({ request }) => {
+    const user = currentUser(request);
+    if (!user) return error(401, 'Sessão expirada.');
+    const allowed = {
+      create: can(user, 'createComponents'),
+      edit: can(user, 'editComponents'),
+      manageStocks: can(user, 'manageStocks'),
+    };
+    if (!allowed.create && !allowed.edit) return error(403, 'Você não tem permissão para isso.');
+    const parsed = importSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    const visible = visibleStocks(request);
+    const { changes, ...result } = planImport(parsed.data.rows, {
+      stocks: visible,
+      hiddenStocks: stocks.filter((s) => !visible.includes(s)).map((s) => s.name),
+      components: components.filter((c) => isVisible(request, c.stockId)).map(toComponent),
+      allowed,
+    });
+    if (parsed.data.dryRun) return HttpResponse.json(result);
+    if (result.rows.some((row) => row.action === 'error')) {
+      return error(422, 'Nada foi importado: há linhas com problema.');
+    }
+    for (const name of result.newStocks) stocks.push({ id: nextId++, name });
+    for (const { id, stock, ...data } of changes) {
+      const saved = { ...data, id: id ?? nextId++, stockId: stocks.find((s) => s.name === stock)!.id };
+      components = [...components.filter((c) => c.id !== saved.id), saved];
+    }
+    return HttpResponse.json(result);
   }),
 
   http.put('*/api/components/:id', async ({ request, params }) => {

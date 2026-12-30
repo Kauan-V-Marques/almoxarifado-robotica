@@ -5,6 +5,7 @@ export class HttpError extends Error {
   constructor(
     readonly statusCode: number,
     message: string,
+    readonly details?: Record<string, string[]>,
   ) {
     super(message);
   }
@@ -31,7 +32,7 @@ export function registerErrorHandler(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Dados inválidos.', details });
     }
     if (error instanceof HttpError) {
-      return reply.status(error.statusCode).send({ error: error.message });
+      return reply.status(error.statusCode).send({ error: error.message, details: error.details });
     }
     const code = (error as { cause?: { code?: string } }).cause?.code ?? (error as { code?: string }).code;
     if (code === UNIQUE_VIOLATION) {

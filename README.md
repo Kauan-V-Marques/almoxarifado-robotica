@@ -41,6 +41,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 
 - **Several stockrooms:** Eletrônica, Seguidor de linha, Combate, Hockey, Sumô, Sumô Jr and Gestão come ready; captains create, rename and delete others, and the same part can exist in more than one
 - **Team by category:** people belong to one or more of the same categories as the stockrooms, and the captain filters the team by them
+- **Excel:** import an existing `.xlsx` inventory (headers are recognized by many names, one tab per stockroom works, missing codes are generated) with a preview of every row before anything is saved; export the list on screen in the same format
 - **Permissions:** captains choose, per member and for new accounts, who can borrow, register or edit components, manage stockrooms, see everyone's loans or return them, and whether a member sees every stockroom or only the ones of their categories
 - **Two roles:**
   - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
@@ -63,6 +64,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 | E-mail abuse | Per-IP limit plus at most 5 messages per hour to the same address |
 | Refresh | **Rotation:** each refresh token works once and only its SHA-256 hash is stored; logout revokes it |
 | Brute force | Per-IP login rate limit (`X-Forwarded-For` is honoured only with `TRUST_PROXY=true`), and the same message for unknown e-mail and wrong password |
+| Spreadsheets | The browser reads the file and sends only the rows, so the server never opens an uploaded file; the import runs in one transaction, all or nothing |
 | Accounts | Role, permissions and block are read from the database on every request, so a change takes effect immediately, not when the 15-minute token expires; nobody can change their own account or the main captain's (`CAPTAIN_EMAIL`); deleting an account with loan history erases its personal data and keeps the loans |
 | Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
 | Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`) and only then, in a second statement, adds up what is on loan: two requests for the last unit never both succeed |
@@ -120,6 +122,7 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `POST` `PUT` `DELETE` | `/api/stocks[/:id]` | `manageStocks` | only an empty stockroom can be deleted |
 | `GET` | `/api/components?search=&category=&stockId=` | signed in | available and on-loan quantities computed in SQL |
 | `POST` `PUT` `DELETE` | `/api/components[/:id]` | `createComponents` · `editComponents` · captain | quantity cannot drop below what is on loan; components with loan history cannot be deleted |
+| `POST` | `/api/components/import` | `createComponents` or `editComponents` | up to 2,000 rows; `dryRun: true` returns what each row would do without saving |
 | `GET` | `/api/loans?status=open\|returned\|overdue&mine=` | signed in | only your own without `viewAllLoans` |
 | `GET` | `/api/loans/:id` | owner or `viewAllLoans` | `403` for other members, `404` if missing |
 | `POST` | `/api/loans` | `borrow` | `422` when asking for more than is available |
@@ -212,9 +215,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-161 tests in total; every API test file creates and drops its own database.
+183 tests in total; every API test file creates and drops its own database.
 
-**API (102 tests, real PostgreSQL):**
+**API (106 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -223,6 +226,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - available-stock math, borrowing more than available, returns by someone else
 - overdue loans, member registration
 - stockrooms: permissions, duplicate names, deleting one that is in use, filtering
+- spreadsheet import: dry run, all-or-nothing, permissions and a 2,000-row file
 - permissions: each one unlocks only its own action, and hidden stockrooms stay hidden in lists, loans, edits and the dashboard
 - accounts: promoting, blocking and deleting take effect on tokens already issued; two captains demoting each other
 - the stockroom migration on a database that already has parts and users
@@ -233,14 +237,14 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (40 tests, MSW mocking the API):**
+**Front-end (47 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-**Shared schemas (19 tests):** normalisation and limits of every form.
+**Shared code (30 tests):** normalisation and limits of every form, and what the import does with each row.
 
 GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds the Docker images, boots the single-container image against PostgreSQL (site, SPA route and a real login) and publishes the demo to GitHub Pages.
 
@@ -259,9 +263,10 @@ apps/api/          Fastify API
   test/            integration tests against PostgreSQL
 apps/web/          React front-end
   src/api/         HTTP client (token refresh, error handling) and TanStack Query hooks
+  src/spreadsheet/ reading and writing .xlsx files in the browser
   src/pages/       dashboard, components, loans, members, login
   src/mocks/       MSW handlers (tests and the GitHub Pages demo)
-packages/shared/   Zod schemas and response types used by both sides
+packages/shared/   Zod schemas, response types and import rules used by both sides
 Dockerfile         single-container image (API + web) for free PaaS hosting
 render.yaml        Render Blueprint (free web service + Neon PostgreSQL)
 ```
@@ -281,7 +286,9 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Os mesmos schemas Zod validam os formulários e a API
 - Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
-- 161 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- Importação e exportação de planilhas do Excel, com conferência linha por linha antes de gravar
+- Permissões por membro, definidas pelos capitães
+- 183 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

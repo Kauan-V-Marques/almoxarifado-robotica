@@ -9,17 +9,20 @@ import {
   type Stock,
 } from '@almox/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Boxes, Pencil, Plus, Search } from 'lucide-react';
+import { Boxes, Download, Pencil, Plus, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { ApiRequestError } from '../api/client';
+import { messageOf } from '../api/errors';
 import { useBorrow, useComponents, useSaveComponent, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
 import { FilterChips } from '../components/FilterChips';
+import { ImportDialog } from '../components/ImportDialog';
 import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
+import { downloadComponents } from '../spreadsheet/files';
 
 const categoryEntries = Object.entries(CATEGORIES) as [Category, string][];
 const selectClass =
@@ -142,6 +145,7 @@ function BorrowForm({ item, onDone }: { item: ComponentItem; onDone: () => void 
 
 type Dialog =
   | { kind: 'stocks' }
+  | { kind: 'import' }
   | { kind: 'new' }
   | { kind: 'edit'; item: ComponentItem }
   | { kind: 'borrow'; item: ComponentItem }
@@ -156,12 +160,25 @@ export function ComponentsPage() {
   const { data, isLoading, error } = useComponents(search.trim(), category, stockId);
   const { data: stocks = [], isSuccess: stocksLoaded } = useStocks();
   const close = () => setDialog(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportList = () => {
+    setExportError(null);
+    downloadComponents(data ?? []).catch((failure: unknown) => setExportError(messageOf(failure)));
+  };
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Componentes</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={exportList} disabled={!data || data.length === 0} title="Baixa a lista que está na tela">
+            <Download size={16} /> Exportar Excel
+          </Button>
+          {(can('createComponents') || can('editComponents')) && (
+            <Button variant="secondary" onClick={() => setDialog({ kind: 'import' })} disabled={stocks.length === 0}>
+              <Upload size={16} /> Importar Excel
+            </Button>
+          )}
           {can('manageStocks') && (
             <Button variant="secondary" onClick={() => setDialog({ kind: 'stocks' })}>
               <Boxes size={16} /> Estoques
@@ -174,6 +191,8 @@ export function ComponentsPage() {
           )}
         </div>
       </div>
+
+      {exportError && <ErrorMessage>{exportError}</ErrorMessage>}
 
       <FilterChips
         label="Estoque"
@@ -287,6 +306,7 @@ export function ComponentsPage() {
           }}
         />
       )}
+      {dialog?.kind === 'import' && <ImportDialog stocks={stocks} stockId={stockId ?? undefined} onClose={close} />}
       {dialog?.kind === 'new' && (
         <Modal title="Novo componente" onClose={close}>
           <ComponentForm stocks={stocks} stockId={stockId ?? undefined} onDone={close} />

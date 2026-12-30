@@ -4,6 +4,8 @@ import type {
   ComponentInput,
   ComponentItem,
   Dashboard,
+  ImportInput,
+  ImportResult,
   Loan,
   LoanInput,
   Member,
@@ -68,6 +70,15 @@ export function useSaveComponent() {
     mutationFn: ({ id, data }: { id?: number; data: ComponentInput }) =>
       id ? put<ComponentItem>(`/api/components/${id}`, data) : post<ComponentItem>('/api/components', data),
     onSuccess: invalidate,
+  });
+}
+
+/** dryRun: só simula, para mostrar antes de gravar */
+export function useImportComponents() {
+  const invalidate = useInvalidateInventory();
+  return useMutation({
+    mutationFn: (data: ImportInput) => post<ImportResult>('/api/components/import', data),
+    onSuccess: (_result, { dryRun }) => (dryRun ? undefined : invalidate()),
   });
 }
 

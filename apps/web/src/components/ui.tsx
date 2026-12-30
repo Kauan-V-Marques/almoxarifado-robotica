@@ -87,8 +87,15 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
   );
 }
 
+interface ModalProps {
+  title: string;
+  onClose: () => void;
+  wide?: boolean;
+  children: ReactNode;
+}
+
 /** Fecha no X ou com Esc. Clicar fora não fecha: era fácil perder o que já estava digitado. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, wide, children }: ModalProps) {
   const titleId = useId();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -102,7 +109,10 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="my-auto w-full max-w-md rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-900"
+        className={cx(
+          'my-auto w-full rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-900',
+          wide ? 'max-w-3xl' : 'max-w-md',
+        )}
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 id={titleId} className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">

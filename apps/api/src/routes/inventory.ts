@@ -65,7 +65,7 @@ interface ComponentFilter {
   visible?: number[];
 }
 
-export async function listComponents(db: Database, filter: ComponentFilter = {}) {
+export async function listComponents(db: Pick<Database, 'select'>, filter: ComponentFilter = {}) {
   const conditions: SQL[] = [];
   if (filter.visible) conditions.push(inArray(components.stockId, filter.visible));
   if (filter.search) {

@@ -208,6 +208,37 @@ export interface ApiError {
   details?: Record<string, string[]>;
 }
 
+// ---------- Importação de planilha ----------
+
+export const MAX_IMPORT_ROWS = 2000;
+
+/** Uma linha da planilha. O que faltar fica como está na peça que já existe, ou ganha um padrão na nova. */
+export const importRowSchema = z.object({
+  /** Onde está na planilha, para as mensagens: "Sumô, linha 5" */
+  ref: z.string().max(80),
+  stock: stockSchema.shape.name,
+  name: componentSchema.shape.name,
+  quantity: componentSchema.shape.quantity,
+  sku: componentSchema.shape.sku.optional(),
+  category: componentSchema.shape.category.optional(),
+  minQuantity: componentSchema.shape.minQuantity.optional(),
+  location: componentSchema.shape.location.optional(),
+});
+export type ImportRow = z.infer<typeof importRowSchema>;
+
+export const importSchema = z.object({
+  rows: z.array(importRowSchema).min(1, 'A planilha não tem nenhuma peça').max(MAX_IMPORT_ROWS, `No máximo ${MAX_IMPORT_ROWS} linhas por vez`),
+  /** true: só mostra o que aconteceria, sem gravar */
+  dryRun: z.boolean().default(false),
+});
+export type ImportInput = z.input<typeof importSchema>;
+
+export interface ImportResult {
+  rows: { ref: string; action: 'create' | 'update' | 'same' | 'error'; sku: string; message?: string }[];
+  /** Estoques que não existiam e são criados junto */
+  newStocks: string[];
+}
+
 const FIELD_NAMES: Record<string, string> = {
   stockId: 'Estoque',
   componentId: 'Componente',
@@ -227,8 +258,10 @@ const FIELD_NAMES: Record<string, string> = {
 /** Junta à mensagem o motivo de cada campo: "Dados inválidos." sozinho não diz o que corrigir. */
 export function describeError({ error, details = {} }: ApiError): string {
   const reasons = Object.entries(details).map(([field, messages]) => {
-    const name = FIELD_NAMES[field];
+    const name = FIELD_NAMES[field] ?? (field === '_' ? undefined : field);
     return name ? `${name}: ${messages.join('; ')}` : messages.join('; ');
   });
   return [error, ...reasons].join('\n');
 }
+
+export { type ImportContext, type ImportPlan, normalizeName, planImport, skuFromName } from './import';
