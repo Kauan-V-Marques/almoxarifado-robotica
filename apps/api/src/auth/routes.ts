@@ -26,7 +26,8 @@ const GOOGLE_COOKIE = 'almox_google';
 const GOOGLE_PATH = '/api/auth/google';
 
 // Só páginas do próprio site ("/emprestimos"): nunca um endereço de fora
-const nextPath = z.string().regex(/^\/[a-z-]*$/).catch('/');
+// Uma página do site, com ou sem número e filtro (/projetos/3, /componentes?estoque=2); nunca outro site
+const nextPath = z.string().max(200).regex(/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*(?:\?[a-z0-9=&-]*)?)?$/).catch('/');
 const googleCookieSchema = z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), next: nextPath });
 const googleCallbackSchema = z.object({ code: z.string().min(1), state: z.string().min(1) });
 

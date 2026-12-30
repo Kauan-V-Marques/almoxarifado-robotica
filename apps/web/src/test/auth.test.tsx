@@ -50,6 +50,17 @@ describe('rotas protegidas', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/emprestimos'));
   });
 
+  it('o link de um estoque continua valendo depois do login', async () => {
+    const { user, router } = renderApp('/componentes?estoque=5');
+
+    await user.type(await screen.findByLabelText('E-mail'), 'ana@almox.dev');
+    await user.type(screen.getByLabelText('Senha'), 'robotica123');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByRole('region', { name: 'Estoque Sumô' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?estoque=5');
+  });
+
   it('membro não acessa a página de membros nem vê o link', async () => {
     const { router } = renderApp('/membros', { as: 'ana' });
 

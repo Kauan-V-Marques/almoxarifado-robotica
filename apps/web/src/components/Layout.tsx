@@ -6,12 +6,12 @@ import { SidebarCircuit } from './SidebarCircuit';
 import { type NavItem, TrackNav } from './TrackNav';
 import { Loading } from './ui';
 
-/** Só deixa passar quem está logado; quem não está vai para o login e volta depois. */
+/** Só deixa passar quem está logado; quem não está vai para o login e volta depois para o mesmo endereço. */
 export function RequireAuth() {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <Loading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   return <Outlet />;
 }
 

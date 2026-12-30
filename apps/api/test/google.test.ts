@@ -93,6 +93,16 @@ describe('login com Google', () => {
     expect(again.id).toBe(created.id);
   });
 
+  it.each([
+    ['/projetos/3', '/projetos/3'],
+    ['/componentes?estoque=5', '/componentes?estoque=5'],
+    ['//evil.example', '/'],
+    ['/@evil.example', '/'],
+    ['https://evil.example', '/'],
+  ])('pedindo para voltar a %s, volta para %s', async (next, expected) => {
+    expect((await signIn({ next })).location).toBe(`${APP_URL}${expected}`);
+  });
+
   it('o CAPTAIN_EMAIL entra como capitão', async () => {
     claims = { email: 'chefe@gmail.com' };
     expect((await whoami((await signIn()).session!)).role).toBe('captain');
