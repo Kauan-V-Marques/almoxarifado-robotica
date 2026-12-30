@@ -159,6 +159,12 @@ export const loanSchema = z.object({
 });
 export type LoanInput = z.input<typeof loanSchema>;
 
+/** Devolver só uma parte: sem corpo ou sem quantidade, devolve tudo */
+export const returnSchema = z
+  .object({ quantity: loanSchema.shape.quantity.optional() })
+  .nullish()
+  .transform((data) => data ?? {});
+
 // Formatos de resposta da API
 export interface User {
   id: number;

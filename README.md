@@ -56,8 +56,8 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
   - the stock is shared between projects, oldest first: with 10 batteries and 11 robots, the page says that one is missing and for which robot
   - Fusion, SolidWorks, STEP, STL and other files are kept for the team to download, and an **STL is shown in 3D** next to the charts (three.js, loaded only when there is a model)
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
-- **Loans:** due date, purpose and automatic overdue flag
-- **Look:** drawn from a line-following track: a small robot drives along the menu line to the open page, stockrooms are drawers that light up when something needs restocking, and each category has its own animated scene in plain SVG and CSS (line follower, sumo, combat, hockey, circuits, planning), light and dark themes, phone layout, and no motion for people who ask the system for less
+- **Loans:** due date, purpose and automatic overdue flag; when only some of the units come back, the rest stays on loan
+- **Look:** drawn from a line-following track: a small robot drives along the menu line to the open page, stockrooms are drawers that light up when something needs restocking, and each category has its own animated scene in plain SVG and CSS (line follower, sumo, combat, hockey, circuits, planning), a robot that fetches or shelves the box when a part is borrowed or returned, light and dark themes, phone layout with cards instead of wide tables, and no motion for people who ask the system for less
 - **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
 - **Shared validation:** the same Zod schemas validate the forms in the browser and the requests in the API
 
@@ -138,7 +138,7 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `GET` | `/api/loans?status=open\|returned\|overdue&mine=` | signed in | only your own without `viewAllLoans` |
 | `GET` | `/api/loans/:id` | owner or `viewAllLoans` | `403` for other members, `404` if missing |
 | `POST` | `/api/loans` | `borrow` | `422` when asking for more than is available |
-| `POST` | `/api/loans/:id/return` | owner or `returnAnyLoan` | `422` if already returned |
+| `POST` | `/api/loans/:id/return` | owner or `returnAnyLoan` | everything, or `{ quantity }` for a part; `422` if already returned |
 | `GET` | `/api/projects[/:id]` · `/projects/storage` | `viewProjects` or `editProjects` | parts, what is missing in the stock, files; total space used |
 | `POST` `PUT` `DELETE` | `/api/projects[/:id]` | `editProjects` · captain deletes | |
 | `POST` `PUT` `DELETE` | `/api/projects/:id/items[/:itemId]` | `editProjects` | `{ componentId, quantity }` or `{ name, weightG, quantity }` |
@@ -234,9 +234,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-290 tests in total; every API test file creates and drops its own database.
+296 tests in total; every API test file creates and drops its own database.
 
-**API (122 tests, real PostgreSQL):**
+**API (124 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -249,6 +249,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - permissions: each one unlocks only its own action, and hidden stockrooms stay hidden in lists, loans, edits and the dashboard
 - accounts: promoting, blocking and deleting take effect on tokens already issued; two captains demoting each other
 - the stockroom migration on a database that already has parts and users
+- returning part of a loan, and two returns of the same loan at once
 - **two concurrent loans for the last unit:** only one succeeds
 - **four replicas starting together:** migrations and seed run once (advisory lock)
 - the database dropping connections does not crash the API
@@ -257,12 +258,13 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (101 tests, MSW mocking the API):**
+**Front-end (105 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
 - spreadsheet import: column detection on messy sheets, filling in what is missing, merging repeated rows
 - projects: creating with a photo and files, adding parts, weight chart, what a member without permission sees
+- returning all or part of a loan, and the reason shown when a return fails
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
@@ -310,7 +312,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
 - Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 290 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 296 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

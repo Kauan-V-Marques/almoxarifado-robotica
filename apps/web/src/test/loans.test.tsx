@@ -16,6 +16,27 @@ describe('devolução', () => {
     await waitFor(() => expect(screen.queryByText(/Sensor de refletância/)).not.toBeInTheDocument());
   });
 
+  it('com mais de uma unidade, pergunta quantas voltaram', async () => {
+    const { user } = renderApp('/emprestimos', { as: 'ana', toaster: true });
+    await screen.findByText('2× ESP32 DevKit V1');
+    await user.click(screen.getByRole('button', { name: 'Registrar devolução' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Devolver ESP32 DevKit V1' }));
+    const field = dialog.getByLabelText('Quantas estão voltando? (de 2)');
+    expect(field).toHaveValue(2);
+
+    await user.clear(field);
+    await user.type(field, '3');
+    await user.click(dialog.getByRole('button', { name: 'Confirmar devolução' }));
+    expect(dialog.getByText('Use um número de 1 a 2')).toBeInTheDocument();
+
+    await user.clear(field);
+    await user.type(field, '1');
+    await user.click(dialog.getByRole('button', { name: 'Confirmar devolução' }));
+    expect(await screen.findByText('1× ESP32 DevKit V1')).toBeInTheDocument();
+    expect(notice()).toHaveTextContent('Devolução registrada. Falta devolver 1.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['/emprestimos', 'Registrar devolução'],
     ['/', 'Devolver'],

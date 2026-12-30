@@ -212,6 +212,42 @@ describe('empréstimos', () => {
     expect(again.statusCode).toBe(422);
   });
 
+  it('devolve só uma parte: o resto continua emprestado e o histórico guarda o que voltou', async () => {
+    const { auth } = await login(ctx.app, ANA);
+    const motor = await component('MOT-N20-1K', auth); // 12 unidades
+    const loan = (await borrow(auth, motor.id, 5)).json() as Loan;
+    const giveBack = (payload?: object) =>
+      ctx.app.inject({ method: 'POST', url: `/api/loans/${loan.id}/return`, headers: auth, payload });
+    const current = async () =>
+      (await ctx.app.inject({ method: 'GET', url: `/api/loans/${loan.id}`, headers: auth })).json() as Loan;
+
+    const part = await giveBack({ quantity: 2 });
+    expect(part.statusCode).toBe(200);
+    expect(part.json()).toMatchObject({ quantity: 2, borrowedAt: loan.borrowedAt, returnedAt: expect.any(String) });
+    expect(await current()).toEqual({ ...loan, quantity: 3 });
+    expect((await component('MOT-N20-1K', auth)).available).toBe(9);
+
+    expect((await giveBack({ quantity: 4 })).json().error).toContain('Só falta devolver 3');
+    expect((await giveBack({ quantity: 0 })).statusCode).toBe(400);
+
+    // Sem quantidade, como mandam as abas abertas com a versão anterior: devolve tudo
+    expect((await giveBack()).json()).toMatchObject({ id: loan.id, quantity: 3 });
+    expect((await component('MOT-N20-1K', auth)).available).toBe(12);
+  });
+
+  it('duas devoluções ao mesmo tempo não somam mais do que foi levado', async () => {
+    const { auth } = await login(ctx.app, ANA);
+    const motor = await component('MOT-N20-1K', auth);
+    const loan = (await borrow(auth, motor.id, 3)).json() as Loan;
+    const giveBack = () =>
+      ctx.app.inject({ method: 'POST', url: `/api/loans/${loan.id}/return`, headers: auth, payload: { quantity: 2 } });
+
+    const results = await Promise.all([giveBack(), giveBack()]);
+
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 422]);
+    expect((await component('MOT-N20-1K', auth)).available).toBe(11);
+  });
+
   it('consulta um empréstimo pelo id: dono e capitão veem, outro membro não', async () => {
     const ana = await login(ctx.app, ANA);
     const bruno = await login(ctx.app, BRUNO);

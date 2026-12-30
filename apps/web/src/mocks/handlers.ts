@@ -25,6 +25,7 @@ import {
   projectItemSchema,
   projectItemUpdateSchema,
   projectSchema,
+  returnSchema,
   type Role,
   stockSchema,
   type User,
@@ -428,15 +429,25 @@ export const handlers = [
     return HttpResponse.json(toLoan(loan), { status: 201 });
   }),
 
-  http.post('*/api/loans/:id/return', ({ request, params }) => {
+  http.post('*/api/loans/:id/return', async ({ request, params }) => {
     const user = currentUser(request);
     if (!user) return error(401, 'Sessão expirada.');
     const loan = loans.find((l) => l.id === Number(params.id));
     if (!loan) return error(404, 'Empréstimo não encontrado.');
     if (!can(user, 'returnAnyLoan') && loan.userId !== user.id) return error(403, 'Você não tem permissão para isso.');
     if (loan.returnedAt !== null) return error(422, 'Este empréstimo já foi devolvido.');
-    loan.returnedAt = Date.now();
-    return HttpResponse.json(toLoan(loan));
+    const parsed = returnSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    const returning = parsed.data.quantity ?? loan.quantity;
+    if (returning > loan.quantity) return error(422, `Só falta devolver ${loan.quantity} unidade(s) deste empréstimo.`);
+    if (returning === loan.quantity) {
+      loan.returnedAt = Date.now();
+      return HttpResponse.json(toLoan(loan));
+    }
+    loan.quantity -= returning;
+    const returned = { ...loan, id: nextId++, quantity: returning, returnedAt: Date.now() };
+    loans.push(returned);
+    return HttpResponse.json(toLoan(returned));
   }),
 
   http.get('*/api/dashboard', ({ request }) => {

@@ -7,6 +7,7 @@ import {
   idSchema,
   type Loan,
   loanSchema,
+  returnSchema,
 } from '@almox/shared';
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -261,18 +262,34 @@ export function inventoryRoutes(db: Database) {
 
     app.post('/loans/:id/return', async (request) => {
       const { id } = idParam.parse(request.params);
-      const [loan] = await db.select().from(loans).where(eq(loans.id, id));
-      if (!loan) throw notFound('Empréstimo');
-      if (!can(request.user, 'returnAnyLoan') && loan.userId !== Number(request.user.sub)) throw forbidden();
+      const { quantity } = returnSchema.parse(request.body);
 
-      const [updated] = await db
-        .update(loans)
-        .set({ returnedAt: new Date() })
-        .where(and(eq(loans.id, id), isNull(loans.returnedAt)))
-        .returning({ id: loans.id });
-      if (!updated) throw businessRule('Este empréstimo já foi devolvido.');
+      const returnedId = await db.transaction(async (tx) => {
+        // Trava o empréstimo: duas devoluções ao mesmo tempo não podem somar mais do que foi levado
+        const [loan] = await tx.select().from(loans).where(eq(loans.id, id)).for('update');
+        if (!loan) throw notFound('Empréstimo');
+        if (!can(request.user, 'returnAnyLoan') && loan.userId !== Number(request.user.sub)) throw forbidden();
+        if (loan.returnedAt) throw businessRule('Este empréstimo já foi devolvido.');
 
-      const [result] = await listLoans(db, { id });
+        const returning = quantity ?? loan.quantity;
+        if (returning > loan.quantity) throw businessRule(`Só falta devolver ${loan.quantity} unidade(s) deste empréstimo.`);
+
+        const returnedAt = new Date();
+        if (returning === loan.quantity) {
+          await tx.update(loans).set({ returnedAt }).where(eq(loans.id, id));
+          return id;
+        }
+        // O que ainda está com a pessoa continua no mesmo empréstimo; o que voltou vira uma linha do histórico
+        await tx.update(loans).set({ quantity: loan.quantity - returning }).where(eq(loans.id, id));
+        const { componentId, userId, purpose, borrowedAt, dueAt } = loan;
+        const [returned] = await tx
+          .insert(loans)
+          .values({ componentId, userId, purpose, borrowedAt, dueAt, quantity: returning, returnedAt })
+          .returning({ id: loans.id });
+        return returned!.id;
+      });
+
+      const [result] = await listLoans(db, { id: returnedId });
       return result;
     });
 

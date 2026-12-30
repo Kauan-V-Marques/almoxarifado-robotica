@@ -130,7 +130,9 @@ export function useBorrow() {
 export function useReturnLoan() {
   const invalidate = useInvalidateInventory();
   return useMutation({
-    mutationFn: (id: number) => post<Loan>(`/api/loans/${id}/return`),
+    /** Sem `quantity`, devolve tudo */
+    mutationFn: ({ id, quantity }: { id: number; quantity?: number }) =>
+      post<Loan>(`/api/loans/${id}/return`, quantity === undefined ? undefined : { quantity }),
     onSuccess: invalidate,
     // Outra pessoa já registrou: a lista na tela está velha
     onError: (error) => (error instanceof ApiRequestError && [404, 422].includes(error.status) ? invalidate() : undefined),
