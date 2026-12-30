@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { renderApp } from './render';
@@ -17,6 +17,7 @@ describe('componentes', () => {
 
     await user.click(await screen.findByRole('button', { name: /Novo componente/ }));
     const dialog = screen.getByRole('dialog', { name: 'Novo componente' });
+    await user.selectOptions(within(dialog).getByLabelText('Estoque'), 'Combate');
     await user.type(within(dialog).getByLabelText('Nome'), 'Servo MG90S');
     await user.type(within(dialog).getByLabelText('Código (SKU)'), 'mot-mg90s');
     await user.selectOptions(within(dialog).getByLabelText('Categoria'), 'motor');
@@ -26,7 +27,39 @@ describe('componentes', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Salvar' }));
 
     expect(await screen.findByText('MOT-MG90S')).toBeInTheDocument();
+    expect(within(row('Servo MG90S')).getByText('Combate')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('os botões de estoque filtram a lista', async () => {
+    const { user } = renderApp('/componentes', { as: 'ana' });
+    await screen.findByText('ESP32 DevKit V1');
+
+    await user.click(screen.getByRole('button', { name: 'Sumô' }));
+
+    expect(await screen.findByText('Roda de silicone 34 mm')).toBeInTheDocument();
+    expect(screen.queryByText('ESP32 DevKit V1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Estoques' })).not.toBeInTheDocument();
+  });
+
+  it('capitão cria, renomeia e exclui um estoque; com peças não dá para excluir', async () => {
+    const { user } = renderApp('/componentes', { as: 'captain' });
+    await screen.findByText('ESP32 DevKit V1');
+    await user.click(screen.getByRole('button', { name: 'Estoques' }));
+    const dialog = screen.getByRole('dialog', { name: 'Estoques' });
+    expect(within(dialog).getByRole('button', { name: 'Excluir Eletrônica' })).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText('Novo estoque'), 'Drone');
+    await user.click(within(dialog).getByRole('button', { name: 'Criar estoque' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Renomear Drone' }));
+    const field = within(dialog).getByLabelText('Novo nome de Drone');
+    await user.clear(field);
+    await user.type(field, 'Sumô');
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar nome' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Já existe');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Excluir Drone' }));
+    await waitFor(() => expect(within(dialog).queryByText(/Drone/)).not.toBeInTheDocument());
   });
 
   it('busca por nome ou código', async () => {

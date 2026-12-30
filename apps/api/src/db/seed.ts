@@ -1,6 +1,8 @@
+import { DEFAULT_STOCKS } from '@almox/shared';
+
 import { hashPassword } from '../auth/password.js';
 import type { Database } from './client.js';
-import { components, emailTokens, loans, refreshTokens, users } from './schema.js';
+import { components, emailTokens, loans, refreshTokens, stocks, users } from './schema.js';
 
 export const DEMO_PASSWORD = 'robotica123';
 
@@ -12,6 +14,7 @@ export async function seed(db: Database) {
   await db.delete(refreshTokens);
   await db.delete(emailTokens);
   await db.delete(components);
+  await db.delete(stocks);
   await db.delete(users);
 
   const passwordHash = await hashPassword(DEMO_PASSWORD);
@@ -24,18 +27,21 @@ export async function seed(db: Database) {
     ])
     .returning();
 
+  const stockRows = await db.insert(stocks).values(DEFAULT_STOCKS.map((name) => ({ name }))).returning();
+  const stock = (name: (typeof DEFAULT_STOCKS)[number]) => stockRows.find((s) => s.name === name)!.id;
+
   const items = await db
     .insert(components)
     .values([
-      { name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1' },
-      { name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1' },
-      { name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2' },
-      { name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1' },
-      { name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1' },
-      { name: 'Arduino Nano', sku: 'MCU-NANO', category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1' },
-      { name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas' },
-      { name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3' },
-      { name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada' },
+      { name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', stockId: stock('Seguidor de linha'), category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1' },
+      { name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', stockId: stock('Eletrônica'), category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1' },
+      { name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', stockId: stock('Seguidor de linha'), category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2' },
+      { name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', stockId: stock('Eletrônica'), category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1' },
+      { name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', stockId: stock('Eletrônica'), category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1' },
+      { name: 'Arduino Nano', sku: 'MCU-NANO', stockId: stock('Eletrônica'), category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1' },
+      { name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', stockId: stock('Sumô'), category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas' },
+      { name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', stockId: stock('Sumô'), category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3' },
+      { name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', stockId: stock('Eletrônica'), category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada' },
     ])
     .returning();
 

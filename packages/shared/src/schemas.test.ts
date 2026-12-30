@@ -29,6 +29,7 @@ describe('newMemberSchema', () => {
 
 describe('componentSchema', () => {
   const base = {
+    stockId: '1',
     name: 'Sensor ultrassônico',
     sku: 'hc-sr04',
     category: 'sensor',
@@ -45,6 +46,7 @@ describe('componentSchema', () => {
   });
 
   it.each([
+    ['missing stock', { stockId: undefined }],
     ['unknown category', { category: 'drone' }],
     ['negative stock', { quantity: -1 }],
     ['fractional stock', { quantity: 1.5 }],

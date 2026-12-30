@@ -12,7 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import type { Database } from '../db/client.js';
-import { components, loans, users } from '../db/schema.js';
+import { components, loans, stocks, users } from '../db/schema.js';
 import { businessRule, forbidden, notFound } from '../errors.js';
 
 const idParam = z.object({ id: idSchema });
@@ -27,12 +27,14 @@ const onLoan = sql<number>`coalesce((
    where l.component_id = "components"."id" and l.returned_at is null
 ), 0)::int`;
 
-type ComponentRow = typeof components.$inferSelect & { onLoan: number };
+type ComponentRow = typeof components.$inferSelect & { onLoan: number; stockName: string };
 
 function toComponent(row: ComponentRow): ComponentItem {
   const available = row.quantity - row.onLoan;
   return {
     id: row.id,
+    stockId: row.stockId,
+    stockName: row.stockName,
     name: row.name,
     sku: row.sku,
     category: row.category,
@@ -53,20 +55,28 @@ export function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-export async function listComponents(db: Database, filter: { search?: string; category?: Category } = {}) {
+export async function listComponents(db: Database, filter: { search?: string; category?: Category; stockId?: number } = {}) {
   const conditions: SQL[] = [];
   if (filter.search) {
     const term = `%${escapeLike(filter.search)}%`;
     conditions.push(or(ilike(components.name, term), ilike(components.sku, term))!);
   }
+  if (filter.stockId) conditions.push(eq(components.stockId, filter.stockId));
   if (filter.category) conditions.push(eq(components.category, filter.category));
 
   const rows = await db
-    .select({ ...getTableColumns(components), onLoan })
+    .select({ ...getTableColumns(components), onLoan, stockName: stocks.name })
     .from(components)
+    .innerJoin(stocks, eq(stocks.id, components.stockId))
     .where(and(...conditions))
-    .orderBy(asc(components.name));
+    .orderBy(asc(components.name), asc(stocks.name));
   return rows.map(toComponent);
+}
+
+async function findStockName(db: Database, id: number): Promise<string> {
+  const [stock] = await db.select({ name: stocks.name }).from(stocks).where(eq(stocks.id, id));
+  if (!stock) throw notFound('Estoque');
+  return stock.name;
 }
 
 export async function listLoans(
@@ -84,11 +94,12 @@ export async function listLoans(
   const rows = await db
     .select({
       loan: loans,
-      component: { id: components.id, name: components.name, sku: components.sku },
+      component: { id: components.id, name: components.name, sku: components.sku, stockName: stocks.name },
       user: { id: users.id, name: users.name },
     })
     .from(loans)
     .innerJoin(components, eq(components.id, loans.componentId))
+    .innerJoin(stocks, eq(stocks.id, components.stockId))
     .innerJoin(users, eq(users.id, loans.userId))
     .where(and(...conditions))
     .orderBy(desc(loans.borrowedAt), desc(loans.id));
@@ -116,6 +127,7 @@ export function inventoryRoutes(db: Database) {
       const query = z
         .object({
           search: z.string().trim().optional(),
+          stockId: idSchema.optional(),
           category: z.enum(Object.keys(CATEGORIES) as [Category, ...Category[]]).optional(),
         })
         .parse(request.query);
@@ -124,13 +136,15 @@ export function inventoryRoutes(db: Database) {
 
     app.post('/components', { onRequest: [app.requireCaptain] }, async (request, reply) => {
       const data = componentSchema.parse(request.body);
+      const stockName = await findStockName(db, data.stockId);
       const [created] = await db.insert(components).values(data).returning();
-      return reply.status(201).send(toComponent({ ...created!, onLoan: 0 }));
+      return reply.status(201).send(toComponent({ ...created!, onLoan: 0, stockName }));
     });
 
     app.put('/components/:id', { onRequest: [app.requireCaptain] }, async (request) => {
       const { id } = idParam.parse(request.params);
       const data = componentSchema.parse(request.body);
+      const stockName = await findStockName(db, data.stockId);
 
       return db.transaction(async (tx) => {
         const [current] = await tx
@@ -143,7 +157,7 @@ export function inventoryRoutes(db: Database) {
           throw businessRule(`Há ${current.onLoan} unidade(s) emprestada(s); a quantidade não pode ficar abaixo disso.`);
         }
         const [updated] = await tx.update(components).set(data).where(eq(components.id, id)).returning();
-        return toComponent({ ...updated!, onLoan: current.onLoan });
+        return toComponent({ ...updated!, onLoan: current.onLoan, stockName });
       });
     });
 

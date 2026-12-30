@@ -13,7 +13,7 @@ import { z } from 'zod';
 
 import type { Database } from '../db/client.js';
 import { refreshTokens, users } from '../db/schema.js';
-import { HttpError } from '../errors.js';
+import { blocked, HttpError } from '../errors.js';
 import type { Mailer } from '../mail.js';
 import { accounts, PasswordRequiredError } from './accounts.js';
 import { type Google, newAttempt } from './google.js';
@@ -50,6 +50,7 @@ export function authRoutes(db: Database, options: AuthOptions) {
     const toUser = (u: typeof users.$inferSelect): User => ({ id: u.id, name: u.name, email: u.email, role: u.role });
 
     async function startSession(reply: FastifyReply, user: typeof users.$inferSelect) {
+      if (user.blockedAt) throw blocked();
       const { token, hash } = newToken();
       await db.insert(refreshTokens).values({
         userId: user.id,
@@ -149,6 +150,7 @@ export function authRoutes(db: Database, options: AuthOptions) {
           return reply.redirect(`${options.appUrl}${attempt.next}`);
         } catch (error) {
           if (error instanceof PasswordRequiredError) return fail('google-use-senha');
+          if (error instanceof HttpError && error.statusCode === 403) return fail('conta-bloqueada');
           request.log.warn({ err: error }, 'login com Google falhou');
           return fail('google-falhou');
         }

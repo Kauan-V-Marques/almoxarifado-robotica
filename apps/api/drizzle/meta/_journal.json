@@ -15,6 +15,13 @@
       "when": 1798632763245,
       "tag": "0001_contas_reais",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798636525595,
+      "tag": "0002_estoques_e_contas",
+      "breakpoints": true
     }
   ]
 }

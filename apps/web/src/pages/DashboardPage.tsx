@@ -68,7 +68,9 @@ export function DashboardPage() {
             <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {data.lowStock.map((c) => (
                 <li key={c.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                  <span>{c.name}</span>
+                  <span>
+                    {c.name} <span className="text-zinc-500">· {c.stockName}</span>
+                  </span>
                   <Badge tone="orange">
                     {c.available} disponível · mín. {c.minQuantity}
                   </Badge>

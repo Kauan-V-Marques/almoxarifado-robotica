@@ -3,11 +3,15 @@
 import {
   componentSchema,
   type ComponentItem,
+  DEFAULT_STOCKS,
   type Loan,
   loanSchema,
   loginSchema,
+  type Member,
+  memberUpdateSchema,
   newMemberSchema,
   type Role,
+  stockSchema,
   type User,
 } from '@almox/shared';
 import { http, HttpResponse } from 'msw';
@@ -17,7 +21,7 @@ const DAY = 86_400_000;
 const PASSWORD = 'robotica123';
 const SESSION_KEY = 'almox-demo-session';
 
-type StoredComponent = Omit<ComponentItem, 'onLoan' | 'available' | 'lowStock'>;
+type StoredComponent = Omit<ComponentItem, 'onLoan' | 'available' | 'lowStock' | 'stockName'>;
 interface StoredLoan {
   id: number;
   componentId: number;
@@ -29,7 +33,8 @@ interface StoredLoan {
   returnedAt: number | null;
 }
 
-let users: (User & { password: string })[] = [];
+let users: (User & { password: string; blocked?: boolean })[] = [];
+let stocks: { id: number; name: string }[] = [];
 let components: StoredComponent[] = [];
 let loans: StoredLoan[] = [];
 let nextId = 100;
@@ -41,16 +46,17 @@ export function resetMockData() {
     { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', password: PASSWORD },
     { id: 3, name: 'Bruno Lima', email: 'bruno@almox.dev', role: 'member', password: PASSWORD },
   ];
+  stocks = DEFAULT_STOCKS.map((name, index) => ({ id: index + 1, name }));
   components = [
-    { id: 1, name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1' },
-    { id: 2, name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1' },
-    { id: 3, name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2' },
-    { id: 4, name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1' },
-    { id: 5, name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1' },
-    { id: 6, name: 'Arduino Nano', sku: 'MCU-NANO', category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1' },
-    { id: 7, name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas' },
-    { id: 8, name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3' },
-    { id: 9, name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada' },
+    { id: 1, name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', stockId: 2, category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1' },
+    { id: 2, name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', stockId: 1, category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1' },
+    { id: 3, name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', stockId: 2, category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2' },
+    { id: 4, name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', stockId: 1, category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1' },
+    { id: 5, name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', stockId: 1, category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1' },
+    { id: 6, name: 'Arduino Nano', sku: 'MCU-NANO', stockId: 1, category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1' },
+    { id: 7, name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', stockId: 5, category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas' },
+    { id: 8, name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', stockId: 5, category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3' },
+    { id: 9, name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', stockId: 1, category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada' },
   ];
   loans = [
     { id: 1, componentId: 5, userId: 2, quantity: 2, purpose: 'Seguidor de linha novo', borrowedAt: now - 3 * DAY, dueAt: now + 4 * DAY, returnedAt: null },
@@ -69,15 +75,15 @@ const onLoan = (componentId: number) =>
 function toComponent(c: StoredComponent): ComponentItem {
   const out = onLoan(c.id);
   const available = c.quantity - out;
-  return { ...c, onLoan: out, available, lowStock: available <= c.minQuantity };
+  return { ...c, stockName: stocks.find((s) => s.id === c.stockId)!.name, onLoan: out, available, lowStock: available <= c.minQuantity };
 }
 
 function toLoan(l: StoredLoan): Loan {
   const c = components.find((x) => x.id === l.componentId)!;
-  const u = users.find((x) => x.id === l.userId)!;
+  const u = users.find((x) => x.id === l.userId) ?? { id: l.userId, name: 'Conta apagada' };
   return {
     id: l.id,
-    component: { id: c.id, name: c.name, sku: c.sku },
+    component: { id: c.id, name: c.name, sku: c.sku, stockName: stocks.find((s) => s.id === c.stockId)!.name },
     user: { id: u.id, name: u.name },
     quantity: l.quantity,
     purpose: l.purpose,
@@ -99,8 +105,27 @@ function validationError(e: ZodError) {
 /** Token falso "demo.<id>.<role>" — o suficiente para simular a autenticação */
 function currentUser(request: Request): { id: number; role: Role } | null {
   const token = request.headers.get('Authorization')?.replace('Bearer ', '');
-  const [, id, role] = token?.split('.') ?? [];
-  return id && role ? { id: Number(id), role: role as Role } : null;
+  const user = users.find((u) => String(u.id) === token?.split('.')[1]);
+  return user && !user.blocked ? { id: user.id, role: user.role } : null;
+}
+
+const toStock = (s: { id: number; name: string }) => ({
+  ...s,
+  components: components.filter((c) => c.stockId === s.id).length,
+});
+
+const toMember = (u: (typeof users)[number]): Member => ({
+  ...publicUser(u),
+  blocked: u.blocked ?? false,
+  owner: u.id === 1,
+  openLoans: loans.filter((l) => l.userId === u.id && l.returnedAt === null).length,
+});
+
+/** Mesmas verificações das rotas de capitão: devolve o erro, ou null se pode seguir */
+function denyUnlessCaptain(request: Request) {
+  const user = currentUser(request);
+  if (!user) return error(401, 'Sessão expirada.');
+  return user.role === 'captain' ? null : error(403, 'Você não tem permissão para isso.');
 }
 
 function session(user: User) {
@@ -114,6 +139,9 @@ async function body(request: Request): Promise<unknown> {
   return request.json().catch(() => ({}));
 }
 
+const sameStock = (name: string, exceptId?: number) =>
+  stocks.some((s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase());
+
 export const handlers = [
   // A demonstração não tem servidor para enviar e-mails nem falar com o Google: a tela esconde os dois
   http.get('*/api/auth/config', () => HttpResponse.json({ google: false, email: false })),
@@ -122,12 +150,15 @@ export const handlers = [
     const parsed = loginSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
     const user = users.find((u) => u.email === parsed.data.email && u.password === parsed.data.password);
+    if (user?.blocked) return error(403, 'Esta conta está bloqueada. Fale com um capitão da equipe.');
     return user ? HttpResponse.json(session(user)) : error(401, 'E-mail ou senha incorretos.');
   }),
 
   http.post('*/api/auth/refresh', () => {
     const user = users.find((u) => String(u.id) === sessionStorage.getItem(SESSION_KEY));
-    return user ? HttpResponse.json(session(user)) : error(401, 'Sessão expirada. Faça login novamente.');
+    return user && !user.blocked
+      ? HttpResponse.json(session(user))
+      : error(401, 'Sessão expirada. Faça login novamente.');
   }),
 
   http.post('*/api/auth/logout', () => {
@@ -140,10 +171,12 @@ export const handlers = [
     const url = new URL(request.url);
     const search = url.searchParams.get('search')?.toLowerCase() ?? '';
     const category = url.searchParams.get('category');
+    const stockId = Number(url.searchParams.get('stockId'));
     return HttpResponse.json(
       components
         .filter((c) => !search || c.name.toLowerCase().includes(search) || c.sku.toLowerCase().includes(search))
         .filter((c) => !category || c.category === category)
+        .filter((c) => !stockId || c.stockId === stockId)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(toComponent),
     );
@@ -155,7 +188,7 @@ export const handlers = [
     if (user.role !== 'captain') return error(403, 'Você não tem permissão para isso.');
     const parsed = componentSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
-    if (components.some((c) => c.sku === parsed.data.sku)) return error(409, 'Já existe um registro com esses dados.');
+    if (components.some((c) => c.sku === parsed.data.sku && c.stockId === parsed.data.stockId)) return error(409, 'Já existe um registro com esses dados.');
     const created = { id: nextId++, ...parsed.data };
     components.push(created);
     return HttpResponse.json(toComponent(created), { status: 201 });
@@ -254,7 +287,7 @@ export const handlers = [
     const user = currentUser(request);
     if (!user) return error(401, 'Sessão expirada.');
     if (user.role !== 'captain') return error(403, 'Você não tem permissão para isso.');
-    return HttpResponse.json(users.map(publicUser).sort((a, b) => a.name.localeCompare(b.name)));
+    return HttpResponse.json(users.map(toMember).sort((a, b) => a.name.localeCompare(b.name)));
   }),
 
   http.post('*/api/members', async ({ request }) => {
@@ -266,6 +299,75 @@ export const handlers = [
     if (users.some((u) => u.email === parsed.data.email)) return error(409, 'Já existe um registro com esses dados.');
     const created = { id: nextId++, ...parsed.data };
     users.push(created);
-    return HttpResponse.json(publicUser(created), { status: 201 });
+    return HttpResponse.json(toMember(created), { status: 201 });
+  }),
+
+  http.patch('*/api/members/:id', async ({ request, params }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const parsed = memberUpdateSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    const target = users.find((u) => u.id === Number(params.id));
+    if (!target) return error(404, 'Membro não encontrado.');
+    if (target.id === 1) return error(422, 'A conta do capitão principal não pode ser alterada.');
+    if (target.id === currentUser(request)!.id) return error(422, 'Você não pode alterar a sua própria conta por aqui.');
+    Object.assign(target, parsed.data);
+    return HttpResponse.json(toMember(target));
+  }),
+
+  http.delete('*/api/members/:id', ({ request, params }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const target = users.find((u) => u.id === Number(params.id));
+    if (!target) return error(404, 'Membro não encontrado.');
+    if (target.id === 1) return error(422, 'A conta do capitão principal não pode ser alterada.');
+    if (target.id === currentUser(request)!.id) return error(422, 'Você não pode alterar a sua própria conta por aqui.');
+    const { openLoans } = toMember(target);
+    if (openLoans > 0) {
+      return error(422, `${target.name} ainda tem ${openLoans} empréstimo(s) em aberto. Registre a devolução antes de apagar.`);
+    }
+    users = users.filter((u) => u !== target);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get('*/api/stocks', ({ request }) => {
+    if (!currentUser(request)) return error(401, 'Sessão expirada.');
+    return HttpResponse.json(stocks.map(toStock).sort((a, b) => a.name.localeCompare(b.name)));
+  }),
+
+  http.post('*/api/stocks', async ({ request }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const parsed = stockSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    if (sameStock(parsed.data.name)) return error(409, 'Já existe um registro com esses dados.');
+    const created = { id: nextId++, name: parsed.data.name };
+    stocks.push(created);
+    return HttpResponse.json(toStock(created), { status: 201 });
+  }),
+
+  http.put('*/api/stocks/:id', async ({ request, params }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const parsed = stockSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    const stock = stocks.find((s) => s.id === Number(params.id));
+    if (!stock) return error(404, 'Estoque não encontrado.');
+    if (sameStock(parsed.data.name, stock.id)) return error(409, 'Já existe um registro com esses dados.');
+    stock.name = parsed.data.name;
+    return HttpResponse.json(toStock(stock));
+  }),
+
+  http.delete('*/api/stocks/:id', ({ request, params }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const stock = stocks.find((s) => s.id === Number(params.id));
+    if (!stock) return error(404, 'Estoque não encontrado.');
+    const count = toStock(stock).components;
+    if (count > 0) {
+      return error(422, `Este estoque ainda tem ${count} componente(s). Mude-os de estoque antes de excluir.`);
+    }
+    stocks = stocks.filter((s) => s !== stock);
+    return new HttpResponse(null, { status: 204 });
   }),
 ];

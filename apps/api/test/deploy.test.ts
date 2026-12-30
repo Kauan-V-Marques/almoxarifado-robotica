@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import pg from 'pg';
 import { afterAll, expect, it } from 'vitest';
 
@@ -22,6 +24,29 @@ it('várias réplicas subindo juntas preparam o banco uma vez só', async () => 
 
   expect(results.filter((r) => r.seeded)).toHaveLength(1);
   expect(await replicas[0]!.db.$count(users)).toBe(3);
+});
+
+it('a migration dos estoques preserva as peças e as contas que já existiam', async () => {
+  const database = await createEmptyDatabase();
+  const client = new pg.Client({ connectionString: database.url });
+  await client.connect();
+  cleanups.push(() => client.end(), database.drop);
+  const run = async (file: string) => {
+    for (const statement of readFileSync(`drizzle/${file}`, 'utf8').split('--> statement-breakpoint')) {
+      await client.query(statement);
+    }
+  };
+
+  await run('0000_inicial.sql');
+  await run('0001_contas_reais.sql');
+  await client.query("INSERT INTO users (name, email, role) VALUES ('Capitão', 'c@equipe.com', 'captain')");
+  await client.query("INSERT INTO components (name, sku, category, quantity, location) VALUES ('ESP32', 'ESP-32', 'controlador', 4, 'A1')");
+  await run('0002_estoques_e_contas.sql');
+
+  const { rows } = await client.query('SELECT c.sku, s.name FROM components c JOIN stocks s ON s.id = c.stock_id');
+  expect(rows).toEqual([{ sku: 'ESP-32', name: 'Eletrônica' }]);
+  expect((await client.query('SELECT role, blocked_at FROM users')).rows).toEqual([{ role: 'captain', blocked_at: null }]);
+  expect((await client.query('SELECT name FROM stocks')).rowCount).toBe(7);
 });
 
 it('atrás do Ingress, o limite de login vale por cliente (X-Forwarded-For)', async () => {

@@ -6,23 +6,33 @@ import {
   componentSchema,
   type LoanInput,
   loanSchema,
+  type Stock,
 } from '@almox/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Pencil, Plus, Search } from 'lucide-react';
+import { Boxes, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { ApiRequestError } from '../api/client';
-import { useBorrow, useComponents, useSaveComponent } from '../api/queries';
+import { useBorrow, useComponents, useSaveComponent, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
 
 const categoryEntries = Object.entries(CATEGORIES) as [Category, string][];
 const selectClass =
   'rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
 
-function ComponentForm({ item, onDone }: { item?: ComponentItem; onDone: () => void }) {
+interface ComponentFormProps {
+  item?: ComponentItem;
+  stocks: Stock[];
+  /** Estoque que já vem escolhido numa peça nova (o que está aberto na tela) */
+  stockId?: number;
+  onDone: () => void;
+}
+
+function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
   const save = useSaveComponent();
   const {
     register,
@@ -30,7 +40,7 @@ function ComponentForm({ item, onDone }: { item?: ComponentItem; onDone: () => v
     formState: { errors, isSubmitting },
   } = useForm<ComponentInput, unknown, z.output<typeof componentSchema>>({
     resolver: zodResolver(componentSchema),
-    defaultValues: item ?? { category: 'sensor', quantity: 1, minQuantity: 0 },
+    defaultValues: item ?? { stockId: stockId ?? stocks[0]?.id, category: 'sensor', quantity: 1, minQuantity: 0 },
   });
 
   const onSubmit = handleSubmit(async (data) => {
@@ -44,6 +54,19 @@ function ComponentForm({ item, onDone }: { item?: ComponentItem; onDone: () => v
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="estoque" className="text-sm font-medium">
+          Estoque
+        </label>
+        <select id="estoque" className={selectClass} {...register('stockId')}>
+          {stocks.map((stock) => (
+            <option key={stock.id} value={stock.id}>
+              {stock.name}
+            </option>
+          ))}
+        </select>
+        {errors.stockId && <p className="text-xs text-red-600 dark:text-red-400">Escolha um estoque</p>}
+      </div>
       <Field label="Nome" error={errors.name?.message} {...register('name')} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Código (SKU)" error={errors.sku?.message} {...register('sku')} />
@@ -94,7 +117,7 @@ function BorrowForm({ item, onDone }: { item: ComponentItem; onDone: () => void 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        {item.available} unidade(s) disponível(is) · guardado em {item.location}
+        {item.available} unidade(s) disponível(is) · guardado em {item.location} ({item.stockName})
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Field
@@ -116,14 +139,21 @@ function BorrowForm({ item, onDone }: { item: ComponentItem; onDone: () => void 
   );
 }
 
-type Dialog = { kind: 'new' } | { kind: 'edit'; item: ComponentItem } | { kind: 'borrow'; item: ComponentItem } | null;
+type Dialog =
+  | { kind: 'stocks' }
+  | { kind: 'new' }
+  | { kind: 'edit'; item: ComponentItem }
+  | { kind: 'borrow'; item: ComponentItem }
+  | null;
 
 export function ComponentsPage() {
   const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category | ''>('');
+  const [stockId, setStockId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const { data, isLoading, error } = useComponents(search.trim(), category);
+  const { data, isLoading, error } = useComponents(search.trim(), category, stockId);
+  const { data: stocks = [] } = useStocks();
   const isCaptain = user?.role === 'captain';
   const close = () => setDialog(null);
 
@@ -132,10 +162,32 @@ export function ComponentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Componentes</h1>
         {isCaptain && (
-          <Button onClick={() => setDialog({ kind: 'new' })}>
-            <Plus size={16} /> Novo componente
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setDialog({ kind: 'stocks' })}>
+              <Boxes size={16} /> Estoques
+            </Button>
+            <Button onClick={() => setDialog({ kind: 'new' })} disabled={stocks.length === 0}>
+              <Plus size={16} /> Novo componente
+            </Button>
+          </div>
         )}
+      </div>
+
+      <div role="group" aria-label="Estoque" className="flex flex-wrap gap-2">
+        {[{ id: null, name: 'Todos' }, ...stocks].map((stock) => (
+          <button
+            key={stock.id ?? 'todos'}
+            aria-pressed={stockId === stock.id}
+            onClick={() => setStockId(stock.id)}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+              stockId === stock.id
+                ? 'bg-orange-600 text-white'
+                : 'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
+          >
+            {stock.name}
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -174,6 +226,7 @@ export function ComponentsPage() {
               <thead className="bg-zinc-50 text-xs text-zinc-500 uppercase dark:bg-zinc-800/50">
                 <tr>
                   <th className="px-4 py-2">Componente</th>
+                  <th className="px-4 py-2">Estoque</th>
                   <th className="px-4 py-2">Categoria</th>
                   <th className="px-4 py-2">Local</th>
                   <th className="px-4 py-2 text-right">Disponível</th>
@@ -188,6 +241,7 @@ export function ComponentsPage() {
                       <p className="font-medium">{item.name}</p>
                       <p className="text-xs text-zinc-500">{item.sku}</p>
                     </td>
+                    <td className="px-4 py-3">{item.stockName}</td>
                     <td className="px-4 py-3">{CATEGORIES[item.category]}</td>
                     <td className="px-4 py-3">{item.location}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
@@ -223,14 +277,24 @@ export function ComponentsPage() {
         )}
       </Card>
 
+      {dialog?.kind === 'stocks' && (
+        <StocksDialog
+          stocks={stocks}
+          onClose={() => {
+            // O estoque aberto pode ter sido excluído
+            if (!stocks.some((stock) => stock.id === stockId)) setStockId(null);
+            close();
+          }}
+        />
+      )}
       {dialog?.kind === 'new' && (
         <Modal title="Novo componente" onClose={close}>
-          <ComponentForm onDone={close} />
+          <ComponentForm stocks={stocks} stockId={stockId ?? undefined} onDone={close} />
         </Modal>
       )}
       {dialog?.kind === 'edit' && (
         <Modal title={`Editar ${dialog.item.name}`} onClose={close}>
-          <ComponentForm item={dialog.item} onDone={close} />
+          <ComponentForm item={dialog.item} stocks={stocks} onDone={close} />
         </Modal>
       )}
       {dialog?.kind === 'borrow' && (

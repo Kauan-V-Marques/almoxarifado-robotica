@@ -13,10 +13,12 @@ export class HttpError extends Error {
 export const notFound = (what: string) => new HttpError(404, `${what} não encontrado.`);
 export const forbidden = () => new HttpError(403, 'Você não tem permissão para isso.');
 export const conflict = (message: string) => new HttpError(409, message);
+export const blocked = () => new HttpError(403, 'Esta conta está bloqueada. Fale com um capitão da equipe.');
 export const businessRule = (message: string) => new HttpError(422, message);
 
-/** Código do PostgreSQL para violação de UNIQUE */
+/** Códigos do PostgreSQL para violação de UNIQUE e de chave estrangeira */
 const UNIQUE_VIOLATION = '23505';
+const FOREIGN_KEY_VIOLATION = '23503';
 
 export function registerErrorHandler(app: FastifyInstance) {
   app.setErrorHandler((error, request, reply) => {
@@ -31,9 +33,13 @@ export function registerErrorHandler(app: FastifyInstance) {
     if (error instanceof HttpError) {
       return reply.status(error.statusCode).send({ error: error.message });
     }
-    const cause = (error as { cause?: { code?: string } }).cause;
-    if ((error as { code?: string }).code === UNIQUE_VIOLATION || cause?.code === UNIQUE_VIOLATION) {
+    const code = (error as { cause?: { code?: string } }).cause?.code ?? (error as { code?: string }).code;
+    if (code === UNIQUE_VIOLATION) {
       return reply.status(409).send({ error: 'Já existe um registro com esses dados.' });
+    }
+    // Ex.: excluir um estoque no instante em que alguém cadastra uma peça nele
+    if (code === FOREIGN_KEY_VIOLATION) {
+      return reply.status(409).send({ error: 'Este registro está em uso ou deixou de existir. Atualize a página.' });
     }
     // Erros do próprio Fastify (JSON malformado, corpo grande demais...) já trazem o status
     const { statusCode, message } = error as { statusCode?: number; message?: string };

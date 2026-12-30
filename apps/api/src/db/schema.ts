@@ -25,6 +25,9 @@ export const users = pgTable(
     // Identificador permanente da conta Google (claim "sub"); o e-mail pode mudar, ele não
     googleSub: varchar('google_sub', { length: 255 }),
     role: roleEnum('role').notNull().default('member'),
+    blockedAt: timestamp('blocked_at', { withTimezone: true }),
+    // Conta apagada que tem histórico: a linha fica, sem os dados pessoais, para os empréstimos não sumirem
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('users_email_unique').on(t.email), uniqueIndex('users_google_sub_unique').on(t.googleSub)],
@@ -62,10 +65,23 @@ export const emailTokens = pgTable(
   (t) => [uniqueIndex('email_tokens_hash_unique').on(t.tokenHash), index('email_tokens_email_idx').on(t.email)],
 );
 
+export const stocks = pgTable(
+  'stocks',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 40 }).notNull(),
+  },
+  // "Sumô" e "sumô" são o mesmo estoque
+  (t) => [uniqueIndex('stocks_name_unique').on(sql`lower(${t.name})`)],
+);
+
 export const components = pgTable(
   'components',
   {
     id: serial('id').primaryKey(),
+    stockId: integer('stock_id')
+      .notNull()
+      .references(() => stocks.id),
     name: varchar('name', { length: 80 }).notNull(),
     sku: varchar('sku', { length: 20 }).notNull(),
     category: categoryEnum('category').notNull(),
@@ -75,7 +91,8 @@ export const components = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('components_sku_unique').on(t.sku),
+    // A mesma peça pode existir em mais de um estoque
+    uniqueIndex('components_stock_sku_unique').on(t.stockId, t.sku),
     check('components_quantity_non_negative', sql`${t.quantity} >= 0`),
     check('components_min_quantity_non_negative', sql`${t.minQuantity} >= 0`),
   ],

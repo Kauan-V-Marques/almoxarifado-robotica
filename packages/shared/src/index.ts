@@ -66,7 +66,32 @@ export const newMemberSchema = z.object({
 });
 export type NewMemberInput = z.input<typeof newMemberSchema>;
 
+// Os ids são "serial" (inteiro de 32 bits): um valor maior faria o PostgreSQL falhar com erro 500
+const MAX_ID = 2_147_483_647;
+export const idSchema = z.coerce.number().int().positive().max(MAX_ID, 'Id fora do intervalo');
+
+/** Estoques que já vêm criados; os capitães podem criar outros, renomear e excluir. */
+export const DEFAULT_STOCKS = [
+  'Eletrônica',
+  'Seguidor de linha',
+  'Combate',
+  'Hockey',
+  'Sumô',
+  'Sumô Jr',
+  'Gestão',
+] as const;
+
+export const stockSchema = z.object({ name: z.string().trim().min(2, 'Nome muito curto').max(40, 'Nome muito longo') });
+export type StockInput = z.input<typeof stockSchema>;
+
+/** O capitão muda o papel, bloqueia ou desbloqueia uma conta. */
+export const memberUpdateSchema = z
+  .object({ role: z.enum(ROLES).optional(), blocked: z.boolean().optional() })
+  .refine((data) => data.role !== undefined || data.blocked !== undefined, 'Nada para alterar');
+export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
+
 export const componentSchema = z.object({
+  stockId: idSchema,
   name: z.string().trim().min(2, 'Nome muito curto').max(80),
   sku: z
     .string()
@@ -79,10 +104,6 @@ export const componentSchema = z.object({
   location: z.string().trim().min(1, 'Informe onde fica guardado').max(40),
 });
 export type ComponentInput = z.input<typeof componentSchema>;
-
-// Os ids são "serial" (inteiro de 32 bits): um valor maior faria o PostgreSQL falhar com erro 500
-const MAX_ID = 2_147_483_647;
-export const idSchema = z.coerce.number().int().positive().max(MAX_ID, 'Id fora do intervalo');
 
 export const loanSchema = z.object({
   componentId: idSchema,
@@ -100,8 +121,25 @@ export interface User {
   role: Role;
 }
 
+/** Conta como o capitão vê na tela Membros */
+export interface Member extends User {
+  blocked: boolean;
+  /** Capitão principal (CAPTAIN_EMAIL): ninguém bloqueia, rebaixa nem apaga */
+  owner: boolean;
+  openLoans: number;
+}
+
+export interface Stock {
+  id: number;
+  name: string;
+  /** Quantos componentes diferentes estão guardados nele */
+  components: number;
+}
+
 export interface ComponentItem {
   id: number;
+  stockId: number;
+  stockName: string;
   name: string;
   sku: string;
   category: Category;
@@ -115,7 +153,7 @@ export interface ComponentItem {
 
 export interface Loan {
   id: number;
-  component: { id: number; name: string; sku: string };
+  component: { id: number; name: string; sku: string; stockName: string };
   user: { id: number; name: string };
   quantity: number;
   purpose: string;

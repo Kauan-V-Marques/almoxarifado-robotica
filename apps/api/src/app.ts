@@ -13,6 +13,7 @@ import { registerErrorHandler } from './errors.js';
 import { createMailer, type Mailer } from './mail.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { memberRoutes } from './routes/members.js';
+import { stockRoutes } from './routes/stocks.js';
 import { registerWebApp } from './web.js';
 
 /** Serviços externos; os testes passam versões falsas. */
@@ -33,7 +34,7 @@ export async function buildApp(db: Database, env: Env, services: Services = {}) 
   await app.register(cookie);
   // global: false = só as rotas que pedirem (o login) têm limite de tentativas
   await app.register(rateLimit, { global: false });
-  await app.register(authPlugin, { secret: env.JWT_SECRET });
+  await app.register(authPlugin, { secret: env.JWT_SECRET, db });
 
   // Liveness: o processo está de pé (não depende do banco, para o orquestrador não
   // reiniciar a API só porque o PostgreSQL está fora por alguns segundos).
@@ -60,7 +61,8 @@ export async function buildApp(db: Database, env: Env, services: Services = {}) 
     }),
     { prefix: '/api/auth' },
   );
-  await app.register(memberRoutes(db), { prefix: '/api/members' });
+  await app.register(memberRoutes(db, env.CAPTAIN_EMAIL), { prefix: '/api/members' });
+  await app.register(stockRoutes(db), { prefix: '/api/stocks' });
   await app.register(inventoryRoutes(db), { prefix: '/api' });
 
   if (env.WEB_DIST_DIR) await registerWebApp(app, env.WEB_DIST_DIR);

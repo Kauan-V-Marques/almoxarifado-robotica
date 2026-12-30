@@ -17,6 +17,7 @@ const DEMO = import.meta.env.VITE_DEMO === 'true';
 const GOOGLE_ERRORS: Record<string, string> = {
   'google-cancelado': 'O login com o Google foi cancelado.',
   'google-falhou': 'Não foi possível entrar com o Google. Tente de novo.',
+  'conta-bloqueada': 'Esta conta está bloqueada. Fale com um capitão da equipe.',
   'google-use-senha': 'Já existe uma conta com este e-mail. Entre com a sua senha.',
 };
 

@@ -61,6 +61,7 @@ export function LoansPage() {
                   <tr key={loan.id}>
                     <td className="px-4 py-3 font-medium">
                       {loan.quantity}× {loan.component.name}
+                      <p className="text-xs font-normal text-zinc-500">{loan.component.stockName}</p>
                     </td>
                     {isCaptain && <td className="px-4 py-3">{loan.user.name}</td>}
                     <td className="px-4 py-3">{loan.purpose}</td>

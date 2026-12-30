@@ -9,9 +9,13 @@ beforeAll(async () => {
   ctx = await createTestContext();
 });
 afterAll(async () => ctx.close());
-beforeEach(async () => ctx.reset());
+beforeEach(async () => {
+  await ctx.reset();
+  newComponent.stockId = await ctx.stockId('Eletrônica');
+});
 
 const newComponent = {
+  stockId: 0,
   name: 'Servo MG90S',
   sku: 'mot-mg90s',
   category: 'motor',
@@ -80,6 +84,21 @@ describe('componentes', () => {
     expect((await search('_')).json()).toEqual([]);
     expect((await search('%')).json()).toEqual([]);
     expect((await search('esp32')).json()).toHaveLength(1);
+  });
+
+  it('a mesma peça pode ficar em dois estoques, e o filtro separa', async () => {
+    const { auth } = await login(ctx.app, CAPTAIN);
+    const combate = await ctx.stockId('Combate');
+    const create = (stockId: number) =>
+      ctx.app.inject({ method: 'POST', url: '/api/components', headers: auth, payload: { ...newComponent, stockId } });
+
+    expect((await create(newComponent.stockId)).statusCode).toBe(201);
+    expect((await create(combate)).json()).toMatchObject({ stockId: combate, stockName: 'Combate' });
+    expect((await create(combate)).statusCode).toBe(409);
+    expect((await create(999_999)).statusCode).toBe(404);
+
+    const filtered = await ctx.app.inject({ method: 'GET', url: `/api/components?stockId=${combate}`, headers: auth });
+    expect((filtered.json() as ComponentItem[]).map((c) => c.sku)).toEqual(['MOT-MG90S']);
   });
 
   it('escapeLike escapa curingas e a barra invertida', () => {

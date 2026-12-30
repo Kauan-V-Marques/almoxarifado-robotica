@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
 
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 
 import { buildApp, type Services } from '../src/app.js';
 import { createDatabase, type Database } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
+import { stocks } from '../src/db/schema.js';
 import { DEMO_PASSWORD, seed } from '../src/db/seed.js';
 import { loadEnv } from '../src/env.js';
 import type { Mail } from '../src/mail.js';
@@ -21,6 +23,7 @@ export interface TestContext {
   db: Database;
   /** E-mails "enviados" pela API */
   mails: Mail[];
+  stockId: (name: string) => Promise<number>;
   reset: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -71,6 +74,7 @@ export async function createTestContext(
     app,
     db,
     mails,
+    stockId: async (name) => (await db.select().from(stocks).where(eq(stocks.name, name)))[0]!.id,
     reset: async () => {
       mails.length = 0;
       await seed(db);
