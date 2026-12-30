@@ -5,6 +5,7 @@ import { type FormEvent, useState } from 'react';
 import { messageOf } from '../api/errors';
 import { useAddItem, useComponents, useRemoveItem, useUpdateItem } from '../api/queries';
 import { FilterChips } from '../components/FilterChips';
+import { showToast } from '../components/toast';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
 import { useDebounced } from '../components/useDebounced';
 
@@ -138,6 +139,10 @@ export function ProjectItems({ project, canEdit }: { project: Project; canEdit: 
   const [adding, setAdding] = useState(false);
   const [source, setSource] = useState<'stock' | 'loose'>('stock');
   const close = () => setAdding(false);
+  const added = () => {
+    showToast('Peça adicionada ao projeto');
+    close();
+  };
 
   return (
     <Card
@@ -158,7 +163,7 @@ export function ProjectItems({ project, canEdit }: { project: Project; canEdit: 
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-800/50">
+            <thead className="bg-zinc-100 text-xs text-zinc-600 dark:text-zinc-400 dark:bg-zinc-800/50">
               <tr>
                 <th className="px-4 py-2">Peça</th>
                 <th className="px-4 py-2 text-right">Quantidade</th>
@@ -221,7 +226,7 @@ export function ProjectItems({ project, canEdit }: { project: Project; canEdit: 
                 { value: 'loose', name: 'Peso avulso' },
               ]}
             />
-            {source === 'stock' ? <FromStock project={project} onDone={close} /> : <LooseWeight project={project} onDone={close} />}
+            {source === 'stock' ? <FromStock project={project} onDone={added} /> : <LooseWeight project={project} onDone={added} />}
           </div>
         </Modal>
       )}

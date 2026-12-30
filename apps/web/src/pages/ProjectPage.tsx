@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { messageOf } from '../api/errors';
 import { useDeleteProject, useProject } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { showToast } from '../components/toast';
 import { Button, ErrorMessage, formatDate, Loading, Modal } from '../components/ui';
 import { ModelPanel } from '../projects/ModelPanel';
 import { ProjectCharts } from '../projects/ProjectCharts';
@@ -26,7 +27,7 @@ export function ProjectPage() {
   const canEdit = can('editProjects');
 
   const back = (
-    <Link to="/projetos" className="inline-flex items-center gap-1 self-start text-sm font-medium text-zinc-600 hover:underline dark:text-zinc-400">
+    <Link to="/projetos" viewTransition className="inline-flex items-center gap-1 self-start text-sm font-medium text-zinc-600 hover:underline dark:text-zinc-400">
       <ArrowLeft size={16} /> Todos os projetos
     </Link>
   );
@@ -43,9 +44,11 @@ export function ProjectPage() {
     <div className="flex flex-col gap-6">
       {back}
       <header className="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <ProjectPhoto project={project} className="aspect-4/3 w-full rounded-xl sm:w-60" />
+        <div className="overflow-hidden rounded-xl sm:w-60" style={{ viewTransitionName: `projeto-${id}` }}>
+          <ProjectPhoto project={project} className="aspect-4/3 w-full" />
+        </div>
         <div className="flex flex-1 flex-col gap-2">
-          <h1 className="text-3xl font-bold break-words">{project.name}</h1>
+          <h1 className="text-4xl font-bold break-words">{project.name}</h1>
           {project.description && (
             <p className="max-w-prose whitespace-pre-line text-zinc-600 dark:text-zinc-400">{project.description}</p>
           )}
@@ -72,12 +75,21 @@ export function ProjectPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <ProjectCharts project={project} />
-        <ModelPanel project={project} />
+        <ModelPanel project={project} canEdit={canEdit} />
       </div>
       <ProjectItems project={project} canEdit={canEdit} />
       <ProjectFiles project={project} canEdit={canEdit} />
 
-      {dialog === 'edit' && <ProjectForm project={project} onClose={close} onSaved={close} />}
+      {dialog === 'edit' && (
+        <ProjectForm
+          project={project}
+          onClose={close}
+          onSaved={() => {
+            showToast('Projeto salvo');
+            close();
+          }}
+        />
+      )}
       {dialog === 'delete' && (
         <Modal title="Apagar projeto" onClose={close}>
           <div className="flex flex-col gap-4 text-sm">

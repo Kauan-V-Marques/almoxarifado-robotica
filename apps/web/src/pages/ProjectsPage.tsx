@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { messageOf } from '../api/errors';
-import { useProjects } from '../api/queries';
+import { useCreateExample, useProjects } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, Button, ErrorMessage, Loading } from '../components/ui';
 import { ProjectForm } from '../projects/ProjectForm';
@@ -15,6 +15,7 @@ export function ProjectsPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const { data, error } = useProjects();
+  const example = useCreateExample();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const shown = data?.filter((project) => normalizeName(project.name).includes(normalizeName(search)));
@@ -22,7 +23,7 @@ export function ProjectsPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Projetos</h1>
+        <h1 className="text-3xl font-bold">Projetos</h1>
         {can('editProjects') && (
           <Button onClick={() => setCreating(true)}>
             <Plus size={16} /> Novo projeto
@@ -45,13 +46,25 @@ export function ProjectsPage() {
         </div>
       )}
       {shown?.length === 0 && (
-        <p className="py-10 text-center text-sm text-zinc-500">
-          {data!.length > 0
-            ? 'Nenhum projeto com esse nome.'
-            : can('editProjects')
-              ? 'Nenhum projeto ainda. Crie o primeiro com a foto do robô.'
-              : 'Nenhum projeto ainda.'}
-        </p>
+        <div className="flex flex-col items-center gap-4 py-12 text-center">
+          <p className="text-zinc-600 dark:text-zinc-400">
+            {data!.length > 0
+              ? 'Nenhum projeto com esse nome.'
+              : can('editProjects')
+                ? 'Nenhum projeto ainda. Crie o primeiro, ou veja antes como fica com um de exemplo.'
+                : 'Nenhum projeto ainda.'}
+          </p>
+          {data!.length === 0 && can('editProjects') && (
+            <Button
+              variant="secondary"
+              disabled={example.isPending}
+              onClick={() => example.mutate(undefined, { onSuccess: (id) => void navigate(`/projetos/${id}`) })}
+            >
+              {example.isPending ? 'Montando o robô...' : 'Criar projeto de exemplo'}
+            </Button>
+          )}
+          {example.error && <ErrorMessage>{messageOf(example.error)}</ErrorMessage>}
+        </div>
       )}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {shown?.map((project) => {
@@ -62,13 +75,14 @@ export function ProjectsPage() {
             <li key={project.id}>
               <Link
                 to={`/projetos/${project.id}`}
-                className="project-card group flex h-full flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 dark:border-zinc-800 dark:bg-zinc-900"
+                viewTransition
+                className="group flex h-full flex-col overflow-hidden rounded-xl bg-white transition-shadow duration-300 hover:shadow-xl hover:shadow-zinc-900/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 dark:bg-zinc-900"
               >
-                <div className="overflow-hidden">
+                <div className="overflow-hidden" style={{ viewTransitionName: `projeto-${project.id}` }}>
                   <ProjectPhoto project={project} className="h-44 w-full transition duration-500 group-hover:scale-105" />
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-4">
-                  <h2 className="text-lg font-semibold">{project.name}</h2>
+                  <h2 className="text-xl font-bold">{project.name}</h2>
                   {project.description && <p className="line-clamp-2 text-sm text-zinc-500">{project.description}</p>}
                   <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-sm">
                     <span className="font-medium">{formatWeight(weight)}</span>

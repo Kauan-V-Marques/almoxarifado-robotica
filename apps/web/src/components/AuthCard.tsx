@@ -1,18 +1,25 @@
-import { Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
-/** Moldura das telas de quem ainda não entrou. */
+import { RaceTrack } from './RaceTrack';
+import { Robot } from './Robot';
+
+/** Moldura das telas de quem ainda não entrou: a pista de um lado, o formulário do outro. */
 export function AuthCard({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-4 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <main className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mb-6 flex items-center gap-2">
-          <Wrench className="text-orange-600" />
-          <h1 className="text-xl font-bold">Almoxarifado da Equipe</h1>
+    <div className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
+      <div className="relative flex items-center overflow-hidden bg-mat text-white lg:flex-col lg:items-stretch lg:justify-between">
+        <h1 className="flex items-center gap-3 p-5 text-xl font-bold lg:p-10 lg:text-4xl">
+          <Robot size={34} /> Almoxarifado da Equipe
+        </h1>
+        <RaceTrack className="mx-auto hidden max-h-[72vh] w-full max-w-xl px-10 lg:block" />
+        <p className="hidden max-w-md p-10 text-white/80 lg:block">As peças, os empréstimos e os robôs da equipe num lugar só.</p>
+      </div>
+      <main className="flex items-start justify-center bg-white p-6 pt-10 lg:items-center lg:pt-6 dark:bg-zinc-900">
+        <div className="w-full max-w-sm">
+          <h2 className="mb-6 text-2xl font-bold">{title ?? 'Entrar'}</h2>
+          {children}
         </div>
-        {title && <h2 className="mb-4 text-lg font-semibold">{title}</h2>}
-        {children}
       </main>
     </div>
   );

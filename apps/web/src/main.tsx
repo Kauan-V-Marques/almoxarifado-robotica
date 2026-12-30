@@ -1,3 +1,5 @@
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/saira/wght.css';
 import './index.css';
 
 import { StrictMode } from 'react';

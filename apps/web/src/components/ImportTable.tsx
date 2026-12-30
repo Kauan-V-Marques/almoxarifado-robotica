@@ -37,7 +37,7 @@ export function ImportTable({ rows, stockNames, onChange, onRemove }: ImportTabl
   return (
     <div className="max-h-96 overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
       <table className="w-full min-w-[76rem] text-left">
-        <thead className="sticky top-0 z-10 bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-800">
+        <thead className="sticky top-0 z-10 bg-zinc-100 text-xs text-zinc-600 dark:text-zinc-400 dark:bg-zinc-800">
           <tr>
             <th className="px-2 py-2">Linha</th>
             <th className="px-2 py-2">Peça</th>

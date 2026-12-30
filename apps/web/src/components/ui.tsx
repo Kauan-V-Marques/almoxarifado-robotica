@@ -20,7 +20,7 @@ export function Button({
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition',
+        'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition active:translate-y-px',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 disabled:opacity-50',
         styles[variant],
         className,
@@ -70,15 +70,15 @@ export function Badge({ tone, children }: { tone: 'gray' | 'orange' | 'red' | 'g
     red: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
     green: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
   };
-  return <span className={cx('inline-flex rounded-full px-2 py-0.5 text-xs font-semibold', tones[tone])}>{children}</span>;
+  return <span className={cx('inline-flex rounded-sm px-2 py-0.5 text-xs font-semibold', tones[tone])}>{children}</span>;
 }
 
 export function Card({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+    <section className="overflow-clip rounded-xl bg-white dark:bg-zinc-900">
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-          {title && <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>}
+          {title && <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>}
           {action}
         </header>
       )}
@@ -104,18 +104,18 @@ export function Modal({ title, onClose, size = 'md', children }: ModalProps) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+    <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/60 p-4 backdrop-blur-[2px]">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cx(
-          'my-auto w-full rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-900',
+          'modal-panel my-auto w-full rounded-2xl bg-white p-5 shadow-2xl dark:bg-zinc-900',
           size === 'xl' ? 'max-w-6xl' : 'max-w-md',
         )}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 id={titleId} className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+          <h2 id={titleId} className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
             {title}
           </h2>
           <Button variant="ghost" aria-label="Fechar" onClick={onClose} className="px-2">
@@ -137,7 +137,7 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
 }
 
 export function Loading() {
-  return <p className="p-6 text-sm text-zinc-500">Carregando...</p>;
+  return <p className="p-6 text-sm text-zinc-500 motion-safe:animate-pulse">Carregando...</p>;
 }
 
 export const formatDate = (iso: string) =>

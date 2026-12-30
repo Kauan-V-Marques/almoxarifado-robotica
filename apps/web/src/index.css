@@ -1,32 +1,248 @@
 @import 'tailwindcss';
 
+/*
+ * A pista de seguidor de linha dá as cores: tapete petróleo, linha branca, robô laranja.
+ * Os cinzas (zinc) são os do tapete, do claro ao escuro.
+ */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Saira Variable', var(--font-sans);
+
+  --color-mat: #12383f;
+  --color-mat-light: #1c4d56;
+
+  --color-zinc-50: #eff4f3;
+  --color-zinc-100: #e3eae9;
+  --color-zinc-200: #d2dcdb;
+  --color-zinc-300: #afbfbe;
+  --color-zinc-400: #809695;
+  --color-zinc-500: #546a6b;
+  --color-zinc-600: #405657;
+  --color-zinc-700: #2c4245;
+  --color-zinc-800: #1e363b;
+  --color-zinc-900: #14292e;
+  --color-zinc-950: #0c1d21;
+
+  --color-orange-600: #d4450c;
+  --color-orange-700: #b03807;
+
+  --ease-robot: cubic-bezier(0.5, 0, 0.15, 1);
 }
 
-html {
-  color-scheme: light dark;
+/* Texto secundário: no escuro, o mesmo cinza não teria contraste */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-zinc-500: #8ea4a3;
+  }
 }
 
-body {
-  @apply bg-zinc-50 dark:bg-zinc-950;
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  input,
+  select,
+  textarea {
+    transition:
+      border-color 150ms,
+      box-shadow 150ms;
+  }
+
+  select,
+  input:not([type='checkbox'], [type='radio']) {
+    @apply focus-visible:outline-2 focus-visible:outline-orange-500;
+  }
 }
 
-/* Barras do gráfico crescem da base até o valor, uma vez */
+/* ---------- O robô segue a linha do menu até a página aberta ---------- */
+
+.track::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 11px;
+  left: 0;
+  height: 4px;
+  background: #f4f8f7;
+  border-radius: 2px;
+}
+
+.track-robot {
+  position: absolute;
+  bottom: 0;
+  left: -13px;
+  transform: translateX(var(--x, 0));
+  transition: transform 600ms var(--ease-robot);
+}
+
+.track-robot > svg {
+  transform: rotate(calc(90deg * var(--turn, 1)));
+  transition: transform 200ms;
+}
+
+@media (width >= 64rem) {
+  .track::before {
+    top: 0;
+    right: auto;
+    bottom: 0;
+    left: 20px;
+    width: 4px;
+    height: auto;
+  }
+
+  .track-robot {
+    top: -13px;
+    bottom: auto;
+    left: 9px;
+    transform: translateY(var(--y, 0));
+  }
+
+  .track-robot > svg {
+    transform: rotate(calc(90deg + 90deg * var(--turn, 1)));
+  }
+}
+
+/* ---------- Pista da tela de entrada ---------- */
+
+.lap-robot {
+  offset-rotate: auto 90deg;
+  animation: lap 16s linear infinite;
+}
+
+.lap-glow {
+  stroke-dasharray: 9 91;
+  animation: lap-glow 16s linear infinite;
+}
+
+@keyframes lap {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+/* O rastro termina onde o robô está: percorre a pista (100) no mesmo tempo que ele */
+@keyframes lap-glow {
+  from {
+    stroke-dashoffset: 9;
+  }
+  to {
+    stroke-dashoffset: -91;
+  }
+}
+
+/* ---------- Gaveteiro ---------- */
+
+.drawer {
+  transition:
+    transform 220ms var(--ease-robot),
+    box-shadow 220ms;
+  animation: drawer-close 420ms var(--ease-robot) backwards;
+  animation-delay: calc(var(--i) * 45ms);
+}
+
+.drawer:hover,
+.drawer:focus-visible {
+  transform: translateY(5px) scale(1.02);
+  box-shadow: 0 14px 22px -8px rgb(0 0 0 / 0.55);
+}
+
+.drawer:active {
+  transform: translateY(1px);
+}
+
+@keyframes drawer-close {
+  from {
+    transform: translateY(14px) scale(1.04);
+    box-shadow: 0 18px 26px -8px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* ---------- Respostas a uma ação ---------- */
+
 .grow-bar {
   transform-origin: left;
-  animation: grow-bar 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: width 500ms var(--ease-robot);
+  animation: grow-bar 600ms var(--ease-robot);
 }
+
 @keyframes grow-bar {
   from {
     transform: scaleX(0);
   }
 }
+
+.modal-backdrop {
+  animation: fade-in 180ms ease-out;
+}
+
+.modal-panel {
+  animation: panel-in 260ms cubic-bezier(0.2, 1.1, 0.4, 1);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+
+.toast {
+  animation: toast-in 320ms cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* A foto do cartão vira a foto da tela do projeto (navegadores com View Transitions) */
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-robot);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after {
-    animation-duration: 1ms !important;
+  ::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .lap-robot {
+    offset-distance: 9%;
+    animation: none;
+  }
+
+  .lap-glow {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 }

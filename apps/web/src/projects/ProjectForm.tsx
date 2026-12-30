@@ -1,4 +1,4 @@
-import { type Project, type ProjectInput, projectSchema } from '@almox/shared';
+import { isStl, type Project, type ProjectInput, projectSchema } from '@almox/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ImagePlus, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -66,9 +66,12 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
     try {
       const { id } = await save.mutateAsync({ id: savedId, data });
       setSavedId(id);
-      if (photo) {
+      const model = files.find((file) => isStl(file.name));
+      const cover =
+        photo ?? (model && !project ? await import('./stage').then(({ photoOfStl }) => photoOfStl(model)).catch(() => null) : null);
+      if (cover) {
         setProgress('Enviando a foto...');
-        await upload.mutateAsync({ id, file: photo, name: 'foto.jpg', kind: 'image' });
+        await upload.mutateAsync({ id, file: cover, name: 'foto.jpg', kind: 'image' });
         setPhoto(null);
       }
       for (const file of files) {
@@ -129,7 +132,7 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
             <span className="flex items-center gap-2">
               <Upload size={16} /> {files.length > 0 ? files.map((file) => file.name).join(', ') : 'Arquivos do Fusion, SolidWorks ou STL'}
             </span>
-            <span className="text-xs font-normal text-zinc-500">Opcional: dá para enviar depois, na tela do projeto.</span>
+            <span className="text-xs font-normal text-zinc-500">Opcional. Com um STL e sem foto, a capa sai do 3D.</span>
             <input
               type="file"
               multiple

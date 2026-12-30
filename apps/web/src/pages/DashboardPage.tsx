@@ -1,28 +1,17 @@
 import { shortagesOf } from '@almox/shared';
-import { AlertTriangle, Boxes, ClipboardList, PackageCheck } from 'lucide-react';
-import type { ReactNode } from 'react';
 
-import { useDashboard, useProjects, useReturnLoan } from '../api/queries';
+import { useDashboard, useProjects, useReturnLoan, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { Drawers } from '../components/Drawers';
+import { showToast } from '../components/toast';
 import { ShortageNotice } from '../projects/ShortageNotice';
 import { Badge, Button, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
-
-function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="rounded-lg bg-orange-100 p-2 text-orange-700 dark:bg-orange-950 dark:text-orange-300">{icon}</div>
-      <div>
-        <p className="text-2xl font-bold tabular-nums">{value}</p>
-        <p className="text-sm text-zinc-500">{label}</p>
-      </div>
-    </div>
-  );
-}
 
 export function DashboardPage() {
   const { user, can } = useAuth();
   const { data, isLoading, error } = useDashboard();
   const returnLoan = useReturnLoan();
+  const { data: stocks = [] } = useStocks();
   const { data: projects = [] } = useProjects(can('viewProjects') || can('editProjects'));
 
   if (isLoading) return <Loading />;
@@ -30,14 +19,25 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">Olá, {user?.name.split(' ')[0]}</h1>
+      <h1 className="text-3xl font-bold">Olá, {user?.name.split(' ')[0]}</h1>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={<Boxes size={20} />} label="Tipos de componente" value={data.components} />
-        <Stat icon={<PackageCheck size={20} />} label="Unidades disponíveis" value={data.itemsInStock} />
-        <Stat icon={<ClipboardList size={20} />} label="Empréstimos em aberto" value={data.openLoans} />
-        <Stat icon={<AlertTriangle size={20} />} label="Abaixo do mínimo" value={data.lowStock.length} />
-      </div>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:flex sm:flex-wrap sm:gap-x-10">
+        {(
+          [
+            ['tipos de componente', data.components],
+            ['unidades disponíveis', data.itemsInStock],
+            ['empréstimos em aberto', data.openLoans],
+            ['abaixo do mínimo', data.lowStock.length],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="flex flex-col-reverse justify-end sm:justify-start sm:flex-row-reverse sm:items-baseline sm:gap-2">
+            <dt className="text-zinc-600 dark:text-zinc-400">{label}</dt>
+            <dd className="font-display text-3xl font-bold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <Drawers stocks={stocks} lowStock={data.lowStock} />
 
       <ShortageNotice shortages={shortagesOf(projects)} />
 
@@ -57,7 +57,7 @@ export function DashboardPage() {
                       Devolver até {formatDate(loan.dueAt)} {loan.overdue && <Badge tone="red">Atrasado</Badge>}
                     </p>
                   </div>
-                  <Button variant="secondary" onClick={() => returnLoan.mutate(loan.id)} disabled={returnLoan.isPending}>
+                  <Button variant="secondary" onClick={() => returnLoan.mutate(loan.id, { onSuccess: () => showToast('Devolução registrada') })} disabled={returnLoan.isPending}>
                     Devolver
                   </Button>
                 </li>
@@ -74,10 +74,10 @@ export function DashboardPage() {
               {data.lowStock.map((c) => (
                 <li key={c.id} className="flex items-center justify-between px-4 py-3 text-sm">
                   <span>
-                    {c.name} <span className="text-zinc-500">· {c.stockName}</span>
+                    {c.name} <span className="text-zinc-500">{c.stockName}</span>
                   </span>
                   <Badge tone="orange">
-                    {c.available} disponível · mín. {c.minQuantity}
+                    Restam {c.available}, mínimo {c.minQuantity}
                   </Badge>
                 </li>
               ))}

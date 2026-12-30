@@ -46,6 +46,15 @@ describe('componentes', () => {
     expect(screen.queryByRole('button', { name: 'Estoques' })).not.toBeInTheDocument();
   });
 
+  it('a gaveta do painel abre os componentes daquele estoque', async () => {
+    const { user } = renderApp('/', { as: 'ana' });
+    await user.click(await screen.findByRole('link', { name: /^Sumô ?2 ?tipos/ }));
+
+    expect(await screen.findByText('Roda de silicone 34 mm')).toBeInTheDocument();
+    expect(screen.queryByText('ESP32 DevKit V1')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sumô' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('capitão cria, renomeia e exclui um estoque; com peças não dá para excluir', async () => {
     const { user } = renderApp('/componentes', { as: 'captain' });
     await screen.findByText('ESP32 DevKit V1');

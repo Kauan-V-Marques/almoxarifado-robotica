@@ -2,17 +2,22 @@ import { isStl, type Project } from '@almox/shared';
 import { lazy, Suspense, useState } from 'react';
 
 import { messageOf } from '../api/errors';
-import { useFileView } from '../api/queries';
+import { useFileView, useUploadFile } from '../api/queries';
+import { showToast } from '../components/toast';
 import { Card, ErrorMessage, Loading } from '../components/ui';
 
 const StlViewer = lazy(() => import('./StlViewer'));
 
 /** O STL mais novo do projeto em 3D; com mais de um, a pessoa escolhe. */
-export function ModelPanel({ project }: { project: Project }) {
+export function ModelPanel({ project, canEdit }: { project: Project; canEdit: boolean }) {
+  const upload = useUploadFile();
   const models = project.files.filter((file) => isStl(file.name));
   const [chosen, setChosen] = useState<number | null>(null);
   const model = models.find((file) => file.id === chosen) ?? models[0];
   const { data, error } = useFileView(project.id, model?.id ?? null);
+
+  const savePhoto = (photo: Blob) =>
+    upload.mutate({ id: project.id, file: photo, name: 'foto.jpg', kind: 'image' }, { onSuccess: () => showToast('Foto do projeto trocada') });
 
   return (
     <Card
@@ -42,11 +47,12 @@ export function ModelPanel({ project }: { project: Project }) {
             <p>No SolidWorks: Salvar como, tipo STL.</p>
           </div>
         )}
+        {upload.error && <ErrorMessage>{messageOf(upload.error)}</ErrorMessage>}
         {error && <ErrorMessage>{messageOf(error)}</ErrorMessage>}
         {model && !data && !error && <Loading />}
         {model && data && (
           <Suspense fallback={<Loading />}>
-            <StlViewer key={model.id} file={data} name={model.name} />
+            <StlViewer key={model.id} file={data} name={model.name} onPhoto={canEdit ? savePhoto : undefined} />
           </Suspense>
         )}
       </div>

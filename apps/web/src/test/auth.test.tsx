@@ -80,3 +80,8 @@ describe('cliente HTTP', () => {
     expect(calls).toBe(2);
   });
 });
+
+it('endereço que não existe tem uma saída', async () => {
+  renderApp('/nao-existe');
+  expect(await screen.findByRole('heading', { name: 'Esta página não existe' })).toBeInTheDocument();
+});

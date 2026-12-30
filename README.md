@@ -31,9 +31,11 @@ A **full-stack TypeScript** web app to manage the parts room of a robotics team:
 
 **[Open the live demo](https://kauan-v-marques.github.io/almoxarifado-robotica/)**: sign in as the captain or as a member with one click. In the demo the API is mocked inside the browser (MSW) and all data is fictional.
 
-| Dashboard | Components |
+| Dashboard | Project with its 3D model |
 |---|---|
-| ![Captain dashboard](docs/painel.png) | ![Component list](docs/componentes.png) |
+| ![Captain dashboard](docs/painel.png) | ![Project page](docs/projeto.png) |
+| **Components** | **Sign in** |
+| ![Component list](docs/componentes.png) | ![Sign-in page](docs/login.png) |
 
 The UI is in Portuguese (the team's language); code, API and docs are in English.
 
@@ -54,6 +56,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
   - Fusion, SolidWorks, STEP, STL and other files are kept for the team to download, and an **STL is shown in 3D** next to the charts (three.js, loaded only when there is a model)
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
 - **Loans:** due date, purpose and automatic overdue flag
+- **Look:** drawn from a line-following track: a small robot drives along the menu line to the open page, stockrooms are drawers that light up when something needs restocking, light and dark themes, phone layout, and no motion for people who ask the system for less
 - **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
 - **Shared validation:** the same Zod schemas validate the forms in the browser and the requests in the API
 
@@ -228,7 +231,7 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-269 tests in total; every API test file creates and drops its own database.
+272 tests in total; every API test file creates and drops its own database.
 
 **API (118 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
@@ -251,7 +254,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (84 tests, MSW mocking the API):**
+**Front-end (87 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
@@ -304,7 +307,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
 - Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 269 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 272 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

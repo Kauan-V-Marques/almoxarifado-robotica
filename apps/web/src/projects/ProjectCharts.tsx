@@ -88,7 +88,7 @@ export function ProjectCharts({ project }: { project: Project }) {
           ].map(([label, value]) => (
             <div key={label} className="flex flex-col-reverse">
               <dt className="text-xs text-zinc-500">{label}</dt>
-              <dd className="text-xl font-bold sm:text-2xl">{value}</dd>
+              <dd className="font-display text-xl font-bold sm:text-2xl">{value}</dd>
             </div>
           ))}
         </dl>

@@ -5,9 +5,11 @@ import { ApiRequestError } from './api/client';
 import { AuthProvider } from './auth/AuthContext';
 import { Layout, RequireAuth, RequireCaptain } from './components/Layout';
 import { NewVersionNotice } from './components/NewVersionNotice';
+import { Toaster } from './components/Toaster';
 import { ComponentsPage } from './pages/ComponentsPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ErrorPage } from './pages/ErrorPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoansPage } from './pages/LoansPage';
 import { LoginPage } from './pages/LoginPage';
@@ -19,6 +21,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 export const routes = [
+  { path: '*', element: <ErrorPage missing /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/criar-conta', element: <RegisterPage /> },
   { path: '/confirmar-email', element: <ConfirmEmailPage /> },
@@ -26,6 +29,7 @@ export const routes = [
   { path: '/redefinir-senha', element: <ResetPasswordPage /> },
   {
     element: <RequireAuth />,
+    errorElement: <ErrorPage />,
     children: [
       {
         element: <Layout />,
@@ -69,6 +73,7 @@ export function App() {
       <AuthProvider>
         <RouterProvider router={router} />
         <NewVersionNotice />
+        <Toaster />
       </AuthProvider>
     </QueryClientProvider>
   );

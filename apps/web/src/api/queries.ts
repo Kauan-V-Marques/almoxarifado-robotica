@@ -23,6 +23,7 @@ import type {
 } from '@almox/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { createExample } from '../projects/example';
 import { api, del, getBlob, patch, post, put, upload } from './client';
 
 export type LoanStatus = 'open' | 'overdue' | 'returned';
@@ -191,14 +192,14 @@ export const useStorage = () =>
   useQuery({ queryKey: [...keys.projects, 'storage'], queryFn: () => api<StorageUsage>('/api/projects/storage') });
 
 /** A peça posta num projeto muda o que falta nos outros: recarrega todos */
-function useProjectMutation<T, R = Project>(mutationFn: (input: T) => Promise<R>) {
+function useProjectMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
     // A resposta já traz o projeto como ficou; o resto recarrega por trás, sem segurar a tela
     onSuccess: (result) => {
       const project = result as Project | undefined;
-      if (project) client.setQueryData([...keys.projects, project.id], project);
+      if (project?.items) client.setQueryData([...keys.projects, project.id], project);
     },
     onSettled: () => void client.invalidateQueries({ queryKey: keys.projects }),
   });
@@ -211,6 +212,8 @@ export const useSaveProject = () =>
   useProjectMutation(({ id, data }: { id?: number; data: ProjectInput }) =>
     id ? put<Project>(`/api/projects/${id}`, data) : post<Project>('/api/projects', data),
   );
+
+export const useCreateExample = () => useProjectMutation(() => createExample());
 
 export const useDeleteProject = () => useProjectMutation((id: number) => del(`/api/projects/${id}`));
 

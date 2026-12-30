@@ -14,6 +14,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Boxes, Download, Pencil, Plus, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useSearchParams } from 'react-router';
 import type { z } from 'zod';
 
 import { ApiRequestError } from '../api/client';
@@ -22,6 +23,7 @@ import { useBorrow, useComponents, useSaveComponent, useStocks } from '../api/qu
 import { useAuth } from '../auth/AuthContext';
 import { FilterChips } from '../components/FilterChips';
 import { ImportDialog } from '../components/ImportDialog';
+import { showToast } from '../components/toast';
 import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
 import { downloadComponents } from '../spreadsheet/files';
@@ -55,6 +57,7 @@ function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
   const onSubmit = handleSubmit(async (data) => {
     try {
       await save.mutateAsync({ id: item?.id, data });
+      showToast(item ? 'Componente salvo' : 'Componente cadastrado');
       onDone();
     } catch {
       // a mensagem da API aparece pelo save.error
@@ -124,7 +127,8 @@ function BorrowForm({ item, onDone }: { item: ComponentItem; onDone: () => void 
 
   const onSubmit = handleSubmit(async (data) => {
     try {
-      await borrow.mutateAsync(data);
+      const loan = await borrow.mutateAsync(data);
+      showToast(`Emprestado: ${loan.quantity} ${loan.component.name}`);
       onDone();
     } catch {
       // a mensagem da API aparece pelo borrow.error
@@ -168,7 +172,10 @@ export function ComponentsPage() {
   const { can } = useAuth();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category | ''>('');
-  const [stockId, setStockId] = useState<number | null>(null);
+  // No endereço, para a gaveta do painel abrir o estoque certo e o link poder ser mandado a alguém
+  const [params, setParams] = useSearchParams();
+  const stockId = Number(params.get('estoque')) || null;
+  const setStockId = (id: number | null) => setParams(id ? { estoque: String(id) } : {}, { replace: true });
   const [dialog, setDialog] = useState<Dialog>(null);
   const { data, isLoading, error } = useComponents(search.trim(), category, stockId);
   const { data: stocks = [], isSuccess: stocksLoaded } = useStocks();
@@ -182,7 +189,7 @@ export function ComponentsPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Componentes</h1>
+        <h1 className="text-3xl font-bold">Componentes</h1>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={exportList} disabled={!data || data.length === 0} title="Baixa a lista que está na tela">
             <Download size={16} /> Exportar Excel
@@ -253,11 +260,10 @@ export function ComponentsPage() {
         {data && data.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-50 text-xs text-zinc-500 uppercase dark:bg-zinc-800/50">
+              <thead className="bg-zinc-100 text-xs text-zinc-600 dark:text-zinc-400 dark:bg-zinc-800/50">
                 <tr>
                   <th className="px-4 py-2">Componente</th>
                   <th className="px-4 py-2">Estoque</th>
-                  <th className="px-4 py-2">Categoria</th>
                   <th className="px-4 py-2">Local</th>
                   <th className="px-4 py-2 text-right">Disponível</th>
                   <th className="px-4 py-2 text-right">Emprestado</th>
@@ -266,9 +272,9 @@ export function ComponentsPage() {
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {data.map((item) => (
-                  <tr key={item.id}>
-                    <td className="px-4 py-3">
-                      <p className="font-medium">{item.name}</p>
+                  <tr key={item.id} className="transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                    <td className="min-w-52 px-4 py-3">
+                      <p className="font-semibold">{item.name}</p>
                       <p className="flex flex-wrap gap-x-3 text-xs text-zinc-500">
                         <span>{item.sku}</span>
                         {item.weightG !== null && <span>{formatWeight(item.weightG)}</span>}
@@ -276,12 +282,19 @@ export function ComponentsPage() {
                         {item.dimensions && <span>{item.dimensions}</span>}
                       </p>
                     </td>
-                    <td className="px-4 py-3">{item.stockName}</td>
-                    <td className="px-4 py-3">{CATEGORIES[item.category]}</td>
+                    <td className="px-4 py-3">
+                      <p>{item.stockName}</p>
+                      <p className="text-xs text-zinc-500">{CATEGORIES[item.category]}</p>
+                    </td>
                     <td className="px-4 py-3">{item.location}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {item.available}/{item.quantity}{' '}
-                      {item.lowStock && <Badge tone="orange">Repor</Badge>}
+                      {item.lowStock && <Badge tone="orange">Repor</Badge>} {item.available}/{item.quantity}
+                      <span aria-hidden="true" className="mt-1.5 ml-auto block h-1 w-24 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                        <span
+                          className={`grow-bar block h-full rounded-full ${item.lowStock ? 'bg-orange-500' : 'bg-emerald-600'}`}
+                          style={{ width: `${item.quantity === 0 ? 0 : (item.available / item.quantity) * 100}%` }}
+                        />
+                      </span>
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{item.onLoan}</td>
                     <td className="px-4 py-3">

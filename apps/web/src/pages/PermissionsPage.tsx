@@ -16,7 +16,7 @@ interface RowProps {
 function PermissionRow({ name, detail, blocked, permissions, onChange }: RowProps) {
   return (
     <tr>
-      <th scope="row" className="px-4 py-3 font-normal">
+      <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-3 font-normal dark:bg-zinc-900">
         <p className="font-medium">
           {name} {blocked && <Badge tone="red">Bloqueado</Badge>}
         </p>
@@ -61,7 +61,7 @@ export function PermissionsPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-bold">Permissões</h1>
+        <h1 className="text-3xl font-bold">Permissões</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
           Marque o que cada membro pode fazer; salva na hora. Capitães podem tudo e não aparecem aqui. Quem não vê todos os
           estoques vê só os das categorias dele, que você escolhe em Membros.
@@ -74,13 +74,13 @@ export function PermissionsPage() {
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-800/50">
+            <thead className="bg-zinc-100 text-xs text-zinc-600 dark:text-zinc-400 dark:bg-zinc-800/50">
               <tr>
-                <th scope="col" className="px-4 py-2">
+                <th scope="col" className="sticky left-0 z-10 bg-zinc-100 px-4 py-2 dark:bg-zinc-800">
                   Membro
                 </th>
                 {permissionKeys.map((permission) => (
-                  <th key={permission} scope="col" className="min-w-28 px-2 py-2 text-center align-bottom font-medium">
+                  <th key={permission} scope="col" className="min-w-20 px-1 py-2 text-center align-bottom font-medium">
                     {PERMISSIONS[permission]}
                   </th>
                 ))}

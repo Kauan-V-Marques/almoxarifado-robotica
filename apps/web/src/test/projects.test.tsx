@@ -1,7 +1,9 @@
 import type { ProjectItem } from '@almox/shared';
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
+import { server } from '../mocks/server';
 import * as photo from '../projects/photo';
 import { barsOf } from '../projects/ProjectCharts';
 import { renderApp } from './render';
@@ -10,6 +12,8 @@ import { renderApp } from './render';
 vi.mock('../projects/StlViewer', () => ({
   default: ({ name, file }: { name: string; file: Blob }) => <p>{`3D de ${name}, ${file.size} bytes`}</p>,
 }));
+
+vi.mock('../projects/stage', () => ({ photoOfStl: async () => new Blob(['foto']) }));
 
 const row = (name: string) => screen.getByRole('cell', { name: new RegExp(name) }).closest('tr')!;
 
@@ -80,6 +84,15 @@ describe('projetos', () => {
     expect(screen.getByRole('button', { name: 'Baixar faisca.f3d' })).toBeInTheDocument();
     expect(await screen.findByAltText('Foto de Faísca')).toBeInTheDocument();
     expect(screen.getByText(/limite de 3 kg/)).toBeInTheDocument();
+  });
+
+  it('sem projeto nenhum, dá para criar um de exemplo', async () => {
+    server.use(http.get('*/api/projects', () => HttpResponse.json([]), { once: true }));
+    const { user } = renderApp('/projetos', { as: 'captain' });
+    await user.click(await screen.findByRole('button', { name: 'Criar projeto de exemplo' }));
+    expect(await screen.findByRole('heading', { name: 'Robô de exemplo', level: 1 }, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getAllByText('387 g')).not.toHaveLength(0);
+    expect(await screen.findByText(/3D de robo-de-exemplo.stl/)).toBeInTheDocument();
   });
 
   it('nem envia um tipo de arquivo que o sistema não aceita', async () => {

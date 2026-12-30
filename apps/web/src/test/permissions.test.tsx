@@ -1,5 +1,5 @@
 import type { Permission } from '@almox/shared';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
@@ -19,7 +19,7 @@ describe('tela de permissões', () => {
     const { user, router } = renderApp('/permissoes', { as: 'captain' });
     const create = await box('Cadastrar componentes: Ana Souza');
     expect(create).not.toBeChecked();
-    expect(screen.queryByText('Capitã Demo')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByText('Capitã Demo')).not.toBeInTheDocument();
 
     await user.click(create);
     await user.click(await box('Pegar peças emprestadas: Ana Souza'));

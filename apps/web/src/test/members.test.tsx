@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderApp } from './render';
 
-const member = async (name: string) => within((await screen.findByText(name)).closest('li')!);
+const member = async (name: string) => within((await within(await screen.findByRole('main')).findByText(name)).closest('li')!);
 
 describe('contas da equipe', () => {
   it('separa as pessoas por categoria e muda as categorias de alguém', async () => {
