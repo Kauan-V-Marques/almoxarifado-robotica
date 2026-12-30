@@ -162,7 +162,7 @@ function BorrowForm({ item, onDone }: { item: ComponentItem; onDone: () => void 
   const onSubmit = handleSubmit(async (data) => {
     try {
       const loan = await borrow.mutateAsync(data);
-      showToast(`Emprestado: ${loan.quantity} ${loan.component.name}`);
+      showToast(`Emprestado: ${loan.quantity} ${loan.component.name}`, 'borrow');
       onDone();
     } catch {
       // a mensagem da API aparece pelo borrow.error
