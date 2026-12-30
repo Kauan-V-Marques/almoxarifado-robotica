@@ -87,6 +87,7 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
   );
 }
 
+/** Fecha no X ou com Esc. Clicar fora não fecha: era fácil perder o que já estava digitado. */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const titleId = useId();
   useEffect(() => {
@@ -96,13 +97,12 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-900"
-        onClick={(event) => event.stopPropagation()}
+        className="my-auto w-full max-w-md rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-900"
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 id={titleId} className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -120,7 +120,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 
 export function ErrorMessage({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+    <p role="alert" className="rounded-lg whitespace-pre-line bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       {children}
     </p>
   );

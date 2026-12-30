@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
+import { server } from '../mocks/server';
 import { renderApp } from './render';
 
 const row = (name: string) => screen.getByText(name).closest('tr')!;
@@ -60,6 +62,36 @@ describe('componentes', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Excluir Drone' }));
     await waitFor(() => expect(within(dialog).queryByText(/Drone/)).not.toBeInTheDocument());
+  });
+
+  it('clicar fora da janela não fecha nem apaga o que foi digitado; o X fecha', async () => {
+    const { user } = renderApp('/componentes', { as: 'captain' });
+    await user.click(await screen.findByRole('button', { name: /Novo componente/ }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Nome'), 'Bateria');
+
+    await user.click(dialog.parentElement!);
+    expect(within(screen.getByRole('dialog')).getByLabelText('Nome')).toHaveValue('Bateria');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('mostra qual campo a API recusou, e não só "Dados inválidos"', async () => {
+    server.use(
+      http.post('*/api/components', () =>
+        HttpResponse.json({ error: 'Dados inválidos.', details: { stockId: ['Escolha um estoque'] } }, { status: 400 }),
+      ),
+    );
+    const { user } = renderApp('/componentes', { as: 'captain' });
+    await user.click(await screen.findByRole('button', { name: /Novo componente/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.type(dialog.getByLabelText('Nome'), 'Bateria');
+    await user.type(dialog.getByLabelText('Código (SKU)'), '1000');
+    await user.type(dialog.getByLabelText('Onde fica guardado'), 'B3');
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }));
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Dados inválidos. Estoque: Escolha um estoque');
   });
 
   it('busca por nome ou código', async () => {

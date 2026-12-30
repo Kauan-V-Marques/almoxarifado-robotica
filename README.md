@@ -210,7 +210,7 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-145 tests in total; every API test file creates and drops its own database.
+150 tests in total; every API test file creates and drops its own database.
 
 **API (96 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
@@ -230,14 +230,14 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (31 tests, MSW mocking the API):**
+**Front-end (35 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-**Shared schemas (18 tests):** normalisation and limits of every form.
+**Shared schemas (19 tests):** normalisation and limits of every form.
 
 GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds the Docker images, boots the single-container image against PostgreSQL (site, SPA route and a real login) and publishes the demo to GitHub Pages.
 
@@ -278,7 +278,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Os mesmos schemas Zod validam os formulários e a API
 - Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
-- 145 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 150 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

@@ -62,7 +62,7 @@ describe('cliente HTTP', () => {
     const error = await captureError(api('/api/components', { method: 'POST', body: '{}' }));
 
     expect(error.status).toBe(400);
-    expect(error.message).toBe('Dados inválidos.');
+    expect(error.message).toBe('Dados inválidos.\nCódigo (SKU): SKU inválido');
     expect(error.details).toEqual({ sku: ['SKU inválido'] });
   });
 

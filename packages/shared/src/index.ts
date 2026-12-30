@@ -1,5 +1,9 @@
 // Regras de validação usadas tanto pela API quanto pelos formulários do front-end.
 import { z } from 'zod';
+import pt from 'zod/v4/locales/pt.js';
+
+// Mensagens padrão em português, para as regras sem mensagem própria
+z.config(pt());
 
 export const ROLES = ['captain', 'member'] as const;
 export type Role = (typeof ROLES)[number];
@@ -91,7 +95,7 @@ export const memberUpdateSchema = z
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
 export const componentSchema = z.object({
-  stockId: idSchema,
+  stockId: z.coerce.number('Escolha um estoque').int().positive('Escolha um estoque').max(MAX_ID),
   name: z.string().trim().min(2, 'Nome muito curto').max(80),
   sku: z
     .string()
@@ -177,4 +181,29 @@ export interface Dashboard {
 export interface ApiError {
   error: string;
   details?: Record<string, string[]>;
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  stockId: 'Estoque',
+  componentId: 'Componente',
+  name: 'Nome',
+  sku: 'Código (SKU)',
+  category: 'Categoria',
+  quantity: 'Quantidade',
+  minQuantity: 'Estoque mínimo',
+  location: 'Onde fica guardado',
+  purpose: 'Para que vai usar',
+  days: 'Prazo (dias)',
+  email: 'E-mail',
+  password: 'Senha',
+  role: 'Papel',
+};
+
+/** Junta à mensagem o motivo de cada campo: "Dados inválidos." sozinho não diz o que corrigir. */
+export function describeError({ error, details = {} }: ApiError): string {
+  const reasons = Object.entries(details).map(([field, messages]) => {
+    const name = FIELD_NAMES[field];
+    return name ? `${name}: ${messages.join('; ')}` : messages.join('; ');
+  });
+  return [error, ...reasons].join('\n');
 }

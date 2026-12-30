@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { componentSchema, loanSchema, loginSchema, newMemberSchema } from './index';
+import { componentSchema, describeError, loanSchema, loginSchema, newMemberSchema } from './index';
 
 describe('loginSchema', () => {
   it('normalizes the e-mail before validating', () => {
@@ -54,6 +54,20 @@ describe('componentSchema', () => {
     ['empty location', { location: '   ' }],
   ])('rejects %s', (_, override) => {
     expect(componentSchema.safeParse({ ...base, ...override }).success).toBe(false);
+  });
+});
+
+describe('mensagens de erro', () => {
+  it('são em português e dizem qual campo corrigir', () => {
+    const result = componentSchema.safeParse({ sku: 'x', category: 'sensor', name: 'Bateria', quantity: 1, minQuantity: 0 });
+    const details: Record<string, string[]> = {};
+    for (const issue of result.error!.issues) (details[issue.path.join('.')] ??= []).push(issue.message);
+    const message = describeError({ error: 'Dados inválidos.', details });
+
+    expect(message).toContain('Estoque: Escolha um estoque');
+    expect(message).toContain('Código (SKU): Use de 3 a 20');
+    expect(message).toMatch(/Onde fica guardado: .*inválid/);
+    expect(describeError({ error: 'Só há 2 unidades.' })).toBe('Só há 2 unidades.');
   });
 });
 

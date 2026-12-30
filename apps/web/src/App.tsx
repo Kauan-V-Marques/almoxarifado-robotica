@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router';
 import { ApiRequestError } from './api/client';
 import { AuthProvider } from './auth/AuthContext';
 import { Layout, RequireAuth, RequireCaptain } from './components/Layout';
+import { NewVersionNotice } from './components/NewVersionNotice';
 import { ComponentsPage } from './pages/ComponentsPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -56,6 +57,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <RouterProvider router={router} />
+        <NewVersionNotice />
       </AuthProvider>
     </QueryClientProvider>
   );

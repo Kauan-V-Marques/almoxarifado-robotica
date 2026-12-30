@@ -1,4 +1,4 @@
-import type { ApiError, User } from '@almox/shared';
+import { type ApiError, describeError, type User } from '@almox/shared';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -83,7 +83,10 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as Partial<ApiError> | null;
     // Uma página de erro do nginx (502) ou um JSON sem "error" não pode virar mensagem vazia
-    const message = typeof body?.error === 'string' && body.error ? body.error : errorMessageFor(response.status);
+    const message = 
+      typeof body?.error === 'string' && body.error
+        ? describeError({ error: body.error, details: body.details })
+        : errorMessageFor(response.status);
     throw new ApiRequestError(response.status, message, body?.details);
   }
   if (response.status === 204) return undefined as T;
