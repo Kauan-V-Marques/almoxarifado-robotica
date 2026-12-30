@@ -13,6 +13,8 @@ import { LoansPage } from './pages/LoansPage';
 import { LoginPage } from './pages/LoginPage';
 import { MembersPage } from './pages/MembersPage';
 import { PermissionsPage } from './pages/PermissionsPage';
+import { ProjectPage } from './pages/ProjectPage';
+import { ProjectsPage } from './pages/ProjectsPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
@@ -31,6 +33,8 @@ export const routes = [
           { index: true, element: <DashboardPage /> },
           { path: 'componentes', element: <ComponentsPage /> },
           { path: 'emprestimos', element: <LoansPage /> },
+          { path: 'projetos', element: <ProjectsPage /> },
+          { path: 'projetos/:id', element: <ProjectPage /> },
           {
             element: <RequireCaptain />,
             children: [

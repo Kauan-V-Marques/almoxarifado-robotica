@@ -42,12 +42,16 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 - **Several stockrooms:** Eletrônica, Seguidor de linha, Combate, Hockey, Sumô, Sumô Jr and Gestão come ready; captains create, rename and delete others, and the same part can exist in more than one
 - **Team by category:** people belong to one or more of the same categories as the stockrooms, and the captain filters the team by them
 - **Excel:** import the inventory a team already has, whatever its layout. Columns are recognized by title (synonyms, abbreviations, typos) and then by content, in any order and even without a header; the category is suggested from the part name; what is missing is listed and can be filled in row by row or for all at once, and repeated rows can be merged. Nothing is saved before confirming. The list on screen can be exported too
-- **Permissions:** captains choose, per member and for new accounts, who can borrow, register or edit components, manage stockrooms, see everyone's loans or return them, and whether a member sees every stockroom or only the ones of their categories
+- **Permissions:** captains choose, per member and for new accounts, who can borrow, register or edit components, manage stockrooms, see everyone's loans or return them, see or edit projects, download project files, and whether a member sees every stockroom or only the ones of their categories
 - **Two roles:**
   - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
   - a **member** borrows and returns only their own items
 - **Accounts:** sign in with Google, or create an account with e-mail confirmation; password reset by e-mail
 - **Weight, price and size:** optional on every component, typed the Brazilian way (`1,2 kg`, `R$ 39,90`), imported from and exported to Excel
+- **Projects:** each robot has a page with its photo, a weight and cost chart, its parts and its files
+  - parts come from the stock (their weight and price too) or are typed in with an estimated weight, such as printed plastic; the total is compared with the weight limit of the category
+  - the stock is shared between projects, oldest first: with 10 batteries and 11 robots, the page says that one is missing and for which robot
+  - Fusion, SolidWorks, STEP, STL and other files are kept for the team to download, and an **STL is shown in 3D** next to the charts (three.js, loaded only when there is a model)
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
 - **Loans:** due date, purpose and automatic overdue flag
 - **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
@@ -66,6 +70,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 | Refresh | **Rotation:** each refresh token works once and only its SHA-256 hash is stored; logout revokes it |
 | Brute force | Per-IP login rate limit (`X-Forwarded-For` is honoured only with `TRUST_PROXY=true`), and the same message for unknown e-mail and wrong password |
 | Spreadsheets | The browser reads the file and sends only the rows, so the server never opens an uploaded file; the import runs in one transaction, all or nothing |
+| Uploads | Extension allowlist, 50 MB per file and a total quota; streamed to a temporary file and then to the database in 1 MB chunks, never whole in memory; photos are checked by their first bytes; downloads are always `attachment` with `nosniff`, so an uploaded file never runs in the site's origin |
 | Accounts | Role, permissions and block are read from the database on every request, so a change takes effect immediately, not when the 15-minute token expires; nobody can change their own account or the main captain's (`CAPTAIN_EMAIL`); deleting an account with loan history erases its personal data and keeps the loans |
 | Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
 | Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`) and only then, in a second statement, adds up what is on loan: two requests for the last unit never both succeed |
@@ -102,7 +107,7 @@ flowchart LR
 
 | Layer | Technologies |
 |---|---|
-| Front-end | React 19, TypeScript, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS |
+| Front-end | React 19, TypeScript, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS, three.js |
 | Back-end | Node.js 24, Fastify 5, Drizzle ORM, PostgreSQL 18, JWT, Zod |
 | Tests | Vitest, Testing Library, MSW, a real PostgreSQL database for the API |
 | Infra | npm workspaces (monorepo), Docker, nginx, GitHub Actions, GitHub Pages |
@@ -128,6 +133,12 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `GET` | `/api/loans/:id` | owner or `viewAllLoans` | `403` for other members, `404` if missing |
 | `POST` | `/api/loans` | `borrow` | `422` when asking for more than is available |
 | `POST` | `/api/loans/:id/return` | owner or `returnAnyLoan` | `422` if already returned |
+| `GET` | `/api/projects[/:id]` · `/projects/storage` | `viewProjects` or `editProjects` | parts, what is missing in the stock, files; total space used |
+| `POST` `PUT` `DELETE` | `/api/projects[/:id]` | `editProjects` · captain deletes | |
+| `POST` `PUT` `DELETE` | `/api/projects/:id/items[/:itemId]` | `editProjects` | `{ componentId, quantity }` or `{ name, weightG, quantity }` |
+| `POST` `DELETE` | `/api/projects/:id/files[/:fileId]` | `editProjects` | body is the file (`application/octet-stream`), `?name=&kind=file\|image` |
+| `GET` | `/api/projects/:id/files/:fileId/view` | `viewProjects` | only the photo and STL files, which the page needs to draw |
+| `GET` | `/api/projects/:id/files/:fileId/download` | `downloadFiles` | any file |
 | `GET` | `/api/dashboard` | signed in | |
 | `GET` `POST` | `/api/members` | captain | accounts with role, block and open loans |
 | `GET` `PUT` | `/api/members/default-permissions` | captain | what new accounts start with |
@@ -207,6 +218,7 @@ The API validates its environment at startup and exits with a message naming eac
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(unset)* | turn on Google sign-in; redirect URI `<APP_URL>/api/auth/google/callback` |
 | `BREVO_API_KEY` / `MAIL_FROM` | *(unset)* | turn on sign-up and password reset by e-mail |
 | `EMAIL_RATE_LIMIT` | `20` | sign-up and password reset requests per hour per client IP |
+| `FILES_QUOTA_MB` | `350` | total space for project files, which are kept in PostgreSQL (free hosting has no permanent disk) |
 | `NODE_ENV` | `development` | `production` enables secure cookies and logs only warnings and errors |
 | `VITE_API_URL` | *(same origin)* | front-end build: API base URL |
 
@@ -216,9 +228,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-237 tests in total; every API test file creates and drops its own database.
+269 tests in total; every API test file creates and drops its own database.
 
-**API (107 tests, real PostgreSQL):**
+**API (118 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -235,18 +247,20 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - **four replicas starting together:** migrations and seed run once (advisory lock)
 - the database dropping connections does not crash the API
 - liveness vs. readiness with the database up and down, CORS with several origins
+- projects: sharing the stock, separate permissions to view, edit and download, a file coming back byte for byte, refused types, quota, fake photos
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (75 tests, MSW mocking the API):**
+**Front-end (84 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
 - spreadsheet import: column detection on messy sheets, filling in what is missing, merging repeated rows
+- projects: creating with a photo and files, adding parts, weight chart, what a member without permission sees
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-**Shared code (55 tests):** normalisation and limits of every form, and what the import does with each row.
+**Shared code (67 tests):** normalisation and limits of every form, what the import does with each row, and how the stock is shared between projects.
 
 GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds the Docker images, boots the single-container image against PostgreSQL (site, SPA route and a real login) and publishes the demo to GitHub Pages.
 
@@ -290,7 +304,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
 - Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 237 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 269 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

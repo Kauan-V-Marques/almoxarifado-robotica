@@ -1,8 +1,10 @@
+import { shortagesOf } from '@almox/shared';
 import { AlertTriangle, Boxes, ClipboardList, PackageCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { useReturnLoan, useDashboard } from '../api/queries';
+import { useDashboard, useProjects, useReturnLoan } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { ShortageNotice } from '../projects/ShortageNotice';
 import { Badge, Button, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
 
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
@@ -21,6 +23,7 @@ export function DashboardPage() {
   const { user, can } = useAuth();
   const { data, isLoading, error } = useDashboard();
   const returnLoan = useReturnLoan();
+  const { data: projects = [] } = useProjects(can('viewProjects') || can('editProjects'));
 
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorMessage>Não foi possível carregar o painel.</ErrorMessage>;
@@ -35,6 +38,8 @@ export function DashboardPage() {
         <Stat icon={<ClipboardList size={20} />} label="Empréstimos em aberto" value={data.openLoans} />
         <Stat icon={<AlertTriangle size={20} />} label="Abaixo do mínimo" value={data.lowStock.length} />
       </div>
+
+      <ShortageNotice shortages={shortagesOf(projects)} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Meus empréstimos">

@@ -2,7 +2,8 @@
 import { z } from 'zod';
 import pt from 'zod/v4/locales/pt.js';
 
-import { parsePrice, parseWeight } from './measures';
+import { parsedNumber, weightSchema } from './fields';
+import { parsePrice } from './measures';
 
 // Mensagens padrão em português, para as regras sem mensagem própria
 z.config(pt());
@@ -19,11 +20,14 @@ export const PERMISSIONS = {
   manageStocks: 'Criar, renomear e excluir estoques',
   viewAllLoans: 'Ver os empréstimos de todos',
   returnAnyLoan: 'Registrar a devolução de outras pessoas',
+  viewProjects: 'Ver os projetos',
+  editProjects: 'Criar e editar projetos',
+  downloadFiles: 'Baixar os arquivos dos projetos',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 export const permissionKeys = Object.keys(PERMISSIONS) as [Permission, ...Permission[]];
-/** O que todo membro já podia fazer antes de existirem permissões */
-export const DEFAULT_PERMISSIONS: Permission[] = ['borrow', 'viewAllStocks'];
+/** O que uma conta nova pode, enquanto os capitães não mudam */
+export const DEFAULT_PERMISSIONS: Permission[] = ['borrow', 'viewAllStocks', 'viewProjects'];
 export const permissionsSchema = z.array(z.enum(permissionKeys)).transform((list) => [...new Set(list)]);
 
 export const can = (user: { role: Role; permissions: Permission[] } | null, permission: Permission) =>
@@ -120,19 +124,6 @@ export const memberUpdateSchema = z
   .refine((data) => Object.values(data).some((value) => value !== undefined), 'Nada para alterar');
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
-// Um input de texto manda "", e campo vazio é "não sei" (null), nunca zero
-const parsedNumber = (parse: (text: string) => number | null, example: string, max: number) =>
-  z
-    .union([z.string(), z.number(), z.null()])
-    .transform((value, ctx) => {
-      if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
-      const parsed = parse(typeof value === 'number' ? value.toFixed(2).replace('.', ',') : value);
-      if (parsed === null) ctx.addIssue({ code: 'custom', message: `Use um número, como ${example}` });
-      return parsed;
-    })
-    .pipe(z.number().min(0, 'Não pode ser negativo').max(max, 'Valor alto demais').nullable());
-
-export const weightSchema = parsedNumber(parseWeight, '25 ou 1,2 kg', 1_000_000);
 const priceSchema = parsedNumber(parsePrice, '12,90', 1_000_000);
 const dimensionsSchema = z
   .string()
@@ -287,6 +278,8 @@ const FIELD_NAMES: Record<string, string> = {
   weightG: 'Peso',
   price: 'Preço',
   dimensions: 'Medidas',
+  description: 'Descrição',
+  weightLimitG: 'Limite de peso',
   purpose: 'Para que vai usar',
   days: 'Prazo (dias)',
   email: 'E-mail',
@@ -307,3 +300,5 @@ export { guessCategory } from './guess-category';
 export { type ImportContext, type ImportPlan, planImport, skuFromName } from './import';
 export { formatPrice, formatWeight, parseDecimal, parsePrice, parseWeight } from './measures';
 export { normalizeName } from './normalize';
+export { demoRobotStl } from './demo-robot';
+export * from './projects';

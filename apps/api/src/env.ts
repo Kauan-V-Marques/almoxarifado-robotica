@@ -55,6 +55,8 @@ const envSchema = z
     MAIL_FROM: z.email().optional(),
     // Cadastros e pedidos de senha nova por hora, por IP
     EMAIL_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+    // Teto, em MB, para a soma dos arquivos dos projetos: ficam no banco, e o plano grátis tem pouco espaço
+    FILES_QUOTA_MB: z.coerce.number().int().positive().max(100_000).default(350),
   })
   .refine((env) => !env.GOOGLE_CLIENT_ID === !env.GOOGLE_CLIENT_SECRET, {
     path: ['GOOGLE_CLIENT_SECRET'],

@@ -13,7 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import type { Database } from '../db/client.js';
-import { components, loans, stocks, users } from '../db/schema.js';
+import { components, loans, projectItems, projects, stocks, users } from '../db/schema.js';
 import { businessRule, forbidden, notFound } from '../errors.js';
 import { visibleStocks } from './visible-stocks.js';
 
@@ -188,6 +188,13 @@ export function inventoryRoutes(db: Database) {
       const { id } = idParam.parse(request.params);
       const [history] = await db.select({ id: loans.id }).from(loans).where(eq(loans.componentId, id)).limit(1);
       if (history) throw businessRule('Componente com histórico de empréstimos não pode ser excluído.');
+
+      const used = await db
+        .select({ name: projects.name })
+        .from(projectItems)
+        .innerJoin(projects, eq(projects.id, projectItems.projectId))
+        .where(eq(projectItems.componentId, id));
+      if (used.length > 0) throw businessRule(`Componente usado em projeto: ${used.map((p) => p.name).join(', ')}.`);
 
       const deleted = await db.delete(components).where(eq(components.id, id)).returning({ id: components.id });
       if (deleted.length === 0) throw notFound('Componente');

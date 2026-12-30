@@ -100,7 +100,7 @@ describe('permissões dos membros', () => {
 
   it('contas novas começam com o padrão escolhido; as antigas não mudam', async () => {
     const url = '/api/members/default-permissions';
-    expect((await get(url, captain)).json()).toEqual({ permissions: ['borrow', 'viewAllStocks'] });
+    expect((await get(url, captain)).json()).toEqual({ permissions: ['borrow', 'viewAllStocks', 'viewProjects'] });
     await send('PUT', url, captain, { permissions: ['borrow'] });
     await send('PUT', url, captain, { permissions: ['viewAllStocks', 'viewAllStocks'] });
     expect((await get(url, captain)).json()).toEqual({ permissions: ['viewAllStocks'] });
@@ -115,6 +115,6 @@ describe('permissões dos membros', () => {
     const created = await send('POST', '/api/members', captain, { ...signup, email: 'davi@equipe.com' });
     expect(created.json().permissions).toEqual(['viewAllStocks']);
     const members = (await get('/api/members', captain)).json() as Member[];
-    expect(members.find((m) => m.email === BRUNO)!.permissions).toEqual(['borrow', 'viewAllStocks']);
+    expect(members.find((m) => m.email === BRUNO)!.permissions).toEqual(['borrow', 'viewAllStocks', 'viewProjects']);
   });
 });

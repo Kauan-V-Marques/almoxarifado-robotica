@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, LayoutDashboard, LogOut, ShieldCheck, Users, Wrench } from 'lucide-react';
+import { Bot, Boxes, ClipboardList, LayoutDashboard, LogOut, ShieldCheck, Users, Wrench } from 'lucide-react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router';
 
 import { useAuth } from '../auth/AuthContext';
@@ -27,7 +27,7 @@ export function RequireCaptain() {
 }
 
 export function Layout() {
-  const { user, logout } = useAuth();
+  const { user, can, logout } = useAuth();
   const isCaptain = user?.role === 'captain';
 
   return (
@@ -48,6 +48,11 @@ export function Layout() {
             <NavLink to="/emprestimos" className={link}>
               <ClipboardList size={16} /> Empréstimos
             </NavLink>
+            {(can('viewProjects') || can('editProjects')) && (
+              <NavLink to="/projetos" className={link}>
+                <Bot size={16} /> Projetos
+              </NavLink>
+            )}
             {isCaptain && (
               <>
                 <NavLink to="/membros" className={link}>

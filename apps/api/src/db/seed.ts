@@ -1,8 +1,21 @@
-import { DEFAULT_STOCKS } from '@almox/shared';
+import { demoRobotStl, DEFAULT_STOCKS } from '@almox/shared';
 
 import { hashPassword } from '../auth/password.js';
 import type { Database } from './client.js';
-import { components, emailTokens, loans, refreshTokens, settings, stocks, users, userStocks } from './schema.js';
+import {
+  components,
+  emailTokens,
+  fileChunks,
+  loans,
+  projectFiles,
+  projectItems,
+  projects,
+  refreshTokens,
+  settings,
+  stocks,
+  users,
+  userStocks,
+} from './schema.js';
 
 export const DEMO_PASSWORD = 'robotica123';
 
@@ -14,6 +27,7 @@ export async function seed(db: Database) {
   await db.delete(refreshTokens);
   await db.delete(emailTokens);
   await db.delete(settings);
+  await db.delete(projects);
   await db.delete(components);
   await db.delete(stocks);
   await db.delete(users);
@@ -60,6 +74,39 @@ export async function seed(db: Database) {
     { componentId: bySku['SEN-QTR8A']!.id, userId: captain!.id, quantity: 1, purpose: 'Calibração da barra de sensores', borrowedAt: new Date(now - 1 * DAY), dueAt: new Date(now + 6 * DAY) },
     { componentId: bySku['MOT-N20-1K']!.id, userId: bruno!.id, quantity: 2, purpose: 'Troca de motores', borrowedAt: new Date(now - 20 * DAY), dueAt: new Date(now - 13 * DAY), returnedAt: new Date(now - 14 * DAY) },
   ]);
+
+  const [trovao, linha] = await db
+    .insert(projects)
+    .values([
+      { name: 'Trovão', description: 'Sumô de 500 g, tração nas quatro rodas.', weightLimitG: 500, createdBy: captain!.id },
+      { name: 'Risca-faca', description: 'Seguidor de linha com turbina.', createdBy: ana!.id },
+      { name: 'Trovão 2', description: 'Reserva do Trovão para a próxima temporada.', weightLimitG: 500, createdBy: captain!.id },
+    ])
+    .returning();
+  const spare = linha!.id + 1;
+  const uses = (projectId: number, sku: string, quantity: number) => ({ projectId, componentId: bySku[sku]!.id, quantity });
+  await db.insert(projectItems).values([
+    uses(trovao!.id, 'BAT-2S-850', 2),
+    uses(trovao!.id, 'MEC-RODA34', 4),
+    uses(trovao!.id, 'MOT-N20-1K', 4),
+    uses(trovao!.id, 'DRV-TB6612', 2),
+    uses(trovao!.id, 'MCU-ESP32', 1),
+    { projectId: trovao!.id, name: 'Plástico da impressão', weightG: 145, quantity: 1 },
+    { projectId: trovao!.id, name: 'Parafusos e fios', weightG: 32, quantity: 1 },
+    uses(linha!.id, 'SEN-QTR8A', 1),
+    uses(linha!.id, 'MOT-N20-1K', 2),
+    uses(linha!.id, 'MCU-NANO', 1),
+    { projectId: linha!.id, name: 'Chassi de fibra', weightG: 28, quantity: 1 },
+    uses(spare, 'BAT-2S-850', 3),
+    uses(spare, 'MOT-N20-1K', 4),
+    uses(spare, 'MCU-ESP32', 1),
+  ]);
+  const model = Buffer.from(demoRobotStl());
+  const [file] = await db
+    .insert(projectFiles)
+    .values({ projectId: trovao!.id, kind: 'file', name: 'trovao-montagem.stl', size: model.length, uploadedBy: captain!.id })
+    .returning();
+  await db.insert(fileChunks).values({ fileId: file!.id, position: 0, data: model });
 
   return { users: 3, components: items.length, loans: 4, password: DEMO_PASSWORD };
 }

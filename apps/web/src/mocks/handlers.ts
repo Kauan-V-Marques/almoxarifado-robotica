@@ -4,9 +4,12 @@ import {
   componentSchema,
   can,
   type ComponentItem,
+  demoRobotStl,
   DEFAULT_PERMISSIONS,
   DEFAULT_STOCKS,
+  fileNameSchema,
   importSchema,
+  isStl,
   type Loan,
   loanSchema,
   loginSchema,
@@ -16,9 +19,16 @@ import {
   type Permission,
   permissionsSchema,
   planImport,
+  type Project,
+  type ProjectFile,
+  type ProjectItem,
+  projectItemSchema,
+  projectItemUpdateSchema,
+  projectSchema,
   type Role,
   stockSchema,
   type User,
+  withShortages,
 } from '@almox/shared';
 import { http, HttpResponse } from 'msw';
 import { ZodError } from 'zod';
@@ -43,6 +53,19 @@ let users: (User & { password: string; blocked?: boolean; stockIds?: number[] })
 let stocks: { id: number; name: string }[] = [];
 let components: StoredComponent[] = [];
 let loans: StoredLoan[] = [];
+type StoredProject = Pick<Project, 'id' | 'name' | 'description' | 'weightLimitG' | 'createdBy' | 'createdAt'>;
+interface StoredItem {
+  id: number;
+  projectId: number;
+  componentId: number | null;
+  name: string | null;
+  weightG: number | null;
+  quantity: number;
+}
+type StoredFile = ProjectFile & { projectId: number; kind: 'image' | 'file'; data: ArrayBuffer };
+let projects: StoredProject[] = [];
+let projectItems: StoredItem[] = [];
+let projectFiles: StoredFile[] = [];
 let newAccountPermissions: Permission[] = [];
 let nextId = 100;
 
@@ -71,6 +94,26 @@ export function resetMockData() {
     { id: 2, componentId: 7, userId: 3, quantity: 2, purpose: 'Testes do sumô 500 g', borrowedAt: now - 10 * DAY, dueAt: now - 2 * DAY, returnedAt: null },
     { id: 3, componentId: 1, userId: 1, quantity: 1, purpose: 'Calibração da barra de sensores', borrowedAt: now - DAY, dueAt: now + 6 * DAY, returnedAt: null },
     { id: 4, componentId: 3, userId: 3, quantity: 2, purpose: 'Troca de motores', borrowedAt: now - 20 * DAY, dueAt: now - 13 * DAY, returnedAt: now - 14 * DAY },
+  ];
+  const createdAt = new Date(now - 30 * DAY).toISOString();
+  projects = [
+    { id: 1, name: 'Trovão', description: 'Sumô de 500 g, tração nas quatro rodas.', weightLimitG: 500, createdBy: 'Capitã Demo', createdAt },
+    { id: 2, name: 'Risca-faca', description: 'Seguidor de linha com turbina.', weightLimitG: null, createdBy: 'Ana Souza', createdAt },
+    { id: 3, name: 'Trovão 2', description: 'Reserva do Trovão para a próxima temporada.', weightLimitG: 500, createdBy: 'Capitã Demo', createdAt },
+  ];
+  const uses: [project: number, component: number, quantity: number][] = [
+    ...([[1, 7, 2], [1, 8, 4], [1, 3, 4], [1, 4, 2], [1, 5, 1]] as [number, number, number][]),
+    ...([[2, 1, 1], [2, 3, 2], [2, 6, 1], [3, 7, 3], [3, 3, 4], [3, 5, 1]] as [number, number, number][]),
+  ];
+  projectItems = [
+    ...uses.map(([projectId, componentId, quantity], i) => ({ id: i + 1, projectId, componentId, name: null, weightG: null, quantity })),
+    { id: 20, projectId: 1, componentId: null, name: 'Plástico da impressão', weightG: 145, quantity: 1 },
+    { id: 21, projectId: 1, componentId: null, name: 'Parafusos e fios', weightG: 32, quantity: 1 },
+    { id: 22, projectId: 2, componentId: null, name: 'Chassi de fibra', weightG: 28, quantity: 1 },
+  ];
+  const model = demoRobotStl().buffer;
+  projectFiles = [
+    { id: 1, projectId: 1, kind: 'file', name: 'trovao-montagem.stl', size: model.byteLength, uploadedBy: 'Capitã Demo', createdAt, data: model },
   ];
 }
 resetMockData();
@@ -101,6 +144,39 @@ function toLoan(l: StoredLoan): Loan {
     overdue: l.returnedAt === null && l.dueAt < Date.now(),
   };
 }
+
+function listProjects(): Project[] {
+  const items = withShortages(
+    projectItems.map(({ name, ...item }) => {
+      const component = components.find((c) => c.id === item.componentId);
+      return {
+        ...item,
+        name: component?.name ?? name!,
+        stockName: component ? stocks.find((s) => s.id === component.stockId)!.name : null,
+        category: component?.category ?? null,
+        weightG: component ? component.weightG : item.weightG,
+        price: component?.price ?? null,
+        inStock: component?.quantity ?? null,
+      };
+    }),
+  );
+  return [...projects].reverse().map((project) => {
+    const own = projectFiles.filter((file) => file.projectId === project.id);
+    return {
+      ...project,
+      imageId: own.find((file) => file.kind === 'image')?.id ?? null,
+      items: items.get(project.id) ?? ([] as ProjectItem[]),
+      files: own
+        .filter((file) => file.kind === 'file')
+        .reverse()
+        .map(({ id, name, size, uploadedBy, createdAt }) => ({ id, name, size, uploadedBy, createdAt })),
+    };
+  });
+}
+const projectResponse = (id: number, status = 200) => {
+  const project = listProjects().find((p) => p.id === id);
+  return project ? HttpResponse.json(project, { status }) : error(404, 'Projeto não encontrado.');
+};
 
 const error = (status: number, message: string) => HttpResponse.json({ error: message }, { status });
 
@@ -161,6 +237,14 @@ const publicUser = ({ id, name, email, role, permissions }: User): User => ({ id
 async function body(request: Request): Promise<unknown> {
   return request.json().catch(() => ({}));
 }
+
+/** Ver os projetos: quem edita também vê */
+function denyProjects(request: Request) {
+  return can(currentUser(request), 'editProjects') ? null : denyUnless(request, 'viewProjects');
+}
+
+const sameProject = (name: string, exceptId?: number) =>
+  projects.some((p) => p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase());
 
 const sameStock = (name: string, exceptId?: number) =>
   stocks.some((s) => s.id !== exceptId && s.name.toLowerCase() === name.toLowerCase());
@@ -441,5 +525,121 @@ export const handlers = [
     }
     stocks = stocks.filter((s) => s !== stock);
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get('*/api/projects', ({ request }) => denyProjects(request) ?? HttpResponse.json(listProjects())),
+
+  http.get('*/api/projects/storage', ({ request }) =>
+    denyProjects(request) ??
+    HttpResponse.json({ usedBytes: projectFiles.reduce((sum, file) => sum + file.size, 0), limitBytes: 350 * 1024 * 1024 }),
+  ),
+
+  http.get('*/api/projects/:id', ({ request, params }) => denyProjects(request) ?? projectResponse(Number(params.id))),
+
+  http.post('*/api/projects', async ({ request }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    const parsed = projectSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    if (sameProject(parsed.data.name)) return error(409, 'Já existe um registro com esses dados.');
+    const id = nextId++;
+    const createdBy = users.find((u) => u.id === currentUser(request)!.id)!.name;
+    projects.push({ id, ...parsed.data, createdBy, createdAt: new Date().toISOString() });
+    return projectResponse(id, 201);
+  }),
+
+  http.put('*/api/projects/:id', async ({ request, params }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    const id = Number(params.id);
+    const parsed = projectSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    if (sameProject(parsed.data.name, id)) return error(409, 'Já existe um registro com esses dados.');
+    projects = projects.map((project) => (project.id === id ? { ...project, ...parsed.data } : project));
+    return projectResponse(id);
+  }),
+
+  http.delete('*/api/projects/:id', ({ request, params }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const id = Number(params.id);
+    projects = projects.filter((project) => project.id !== id);
+    projectItems = projectItems.filter((item) => item.projectId !== id);
+    projectFiles = projectFiles.filter((file) => file.projectId !== id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post('*/api/projects/:id/items', async ({ request, params }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    const projectId = Number(params.id);
+    const parsed = projectItemSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    const item = { id: nextId++, projectId, componentId: null, name: null, weightG: null, ...parsed.data };
+    if (item.componentId !== null) {
+      const component = components.find((c) => c.id === item.componentId);
+      if (!component || !isVisible(request, component.stockId)) return error(404, 'Componente não encontrado.');
+      if (projectItems.some((i) => i.projectId === projectId && i.componentId === item.componentId)) {
+        return error(409, `${component.name} já está no projeto. Mude a quantidade dela na lista.`);
+      }
+    }
+    projectItems.push(item);
+    return projectResponse(projectId, 201);
+  }),
+
+  http.put('*/api/projects/:id/items/:itemId', async ({ request, params }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    const parsed = projectItemUpdateSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    projectItems = projectItems.map((item) => (item.id === Number(params.itemId) ? { ...item, ...parsed.data } : item));
+    return projectResponse(Number(params.id));
+  }),
+
+  http.delete('*/api/projects/:id/items/:itemId', ({ request, params }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    projectItems = projectItems.filter((item) => item.id !== Number(params.itemId));
+    return projectResponse(Number(params.id));
+  }),
+
+  http.post('*/api/projects/:id/files', async ({ request, params }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    const projectId = Number(params.id);
+    const query = new URL(request.url).searchParams;
+    const kind = query.get('kind') === 'image' ? 'image' : 'file';
+    const name = fileNameSchema.safeParse(query.get('name'));
+    if (kind === 'file' && !name.success) return validationError(name.error);
+    const data = await request.arrayBuffer();
+    if (data.byteLength === 0) return error(422, 'O arquivo está vazio.');
+    if (kind === 'image') projectFiles = projectFiles.filter((file) => file.projectId !== projectId || file.kind !== 'image');
+    projectFiles.push({
+      id: nextId++,
+      projectId,
+      kind,
+      name: name.data ?? 'foto.jpg',
+      size: data.byteLength,
+      uploadedBy: users.find((u) => u.id === currentUser(request)!.id)!.name,
+      createdAt: new Date().toISOString(),
+      data,
+    });
+    return projectResponse(projectId, 201);
+  }),
+
+  http.get('*/api/projects/:id/files/:fileId/:mode', ({ request, params }) => {
+    const denied = denyProjects(request) ?? (params.mode === 'download' ? denyUnless(request, 'downloadFiles') : null);
+    if (denied) return denied;
+    const file = projectFiles.find((f) => f.id === Number(params.fileId));
+    if (!file) return error(404, 'Arquivo não encontrado.');
+    if (params.mode === 'view' && file.kind === 'file' && !isStl(file.name)) return error(403, 'Você não tem permissão para isso.');
+    return HttpResponse.arrayBuffer(file.data);
+  }),
+
+  http.delete('*/api/projects/:id/files/:fileId', ({ request, params }) => {
+    const denied = denyUnless(request, 'editProjects');
+    if (denied) return denied;
+    projectFiles = projectFiles.filter((file) => file.id !== Number(params.fileId));
+    return projectResponse(Number(params.id));
   }),
 ];

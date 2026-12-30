@@ -1,6 +1,6 @@
 import type { Permission } from '@almox/shared';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, numeric, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
+import { check, customType, index, integer, numeric, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['captain', 'member']);
 /** signup: confirma o e-mail e só então cria a conta. reset: define uma senha nova. */
@@ -31,7 +31,7 @@ export const users = pgTable(
       .array()
       .$type<Permission[]>()
       .notNull()
-      .default(sql`'{borrow,viewAllStocks}'::text[]`),
+      .default(sql`'{borrow,viewAllStocks,viewProjects}'::text[]`),
     blockedAt: timestamp('blocked_at', { withTimezone: true }),
     // Conta apagada que tem histórico: a linha fica, sem os dados pessoais, para os empréstimos não sumirem
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -49,7 +49,7 @@ export const settings = pgTable(
       .array()
       .$type<Permission[]>()
       .notNull()
-      .default(sql`'{borrow,viewAllStocks}'::text[]`),
+      .default(sql`'{borrow,viewAllStocks,viewProjects}'::text[]`),
   },
   (t) => [check('settings_single_row', sql`${t.id} = 1`)],
 );
@@ -158,4 +158,78 @@ export const loans = pgTable(
     index('loans_user_idx').on(t.userId),
     check('loans_quantity_positive', sql`${t.quantity} > 0`),
   ],
+);
+
+export const projects = pgTable(
+  'projects',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 60 }).notNull(),
+    description: varchar('description', { length: 1000 }).notNull().default(''),
+    weightLimitG: numeric('weight_limit_g', { precision: 12, scale: 2, mode: 'number' }),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('projects_name_unique').on(sql`lower(${t.name})`)],
+);
+
+/** Peça do estoque (component_id) ou peso avulso (name + weight_g), nunca os dois */
+export const projectItems = pgTable(
+  'project_items',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    componentId: integer('component_id').references(() => components.id),
+    name: varchar('name', { length: 80 }),
+    weightG: numeric('weight_g', { precision: 12, scale: 2, mode: 'number' }),
+    quantity: integer('quantity').notNull(),
+  },
+  (t) => [
+    uniqueIndex('project_items_component_unique').on(t.projectId, t.componentId),
+    index('project_items_component_idx').on(t.componentId),
+    check('project_items_quantity_positive', sql`${t.quantity} > 0`),
+    check('project_items_one_kind', sql`(${t.componentId} is null) = (${t.name} is not null and ${t.weightG} is not null)`),
+  ],
+);
+
+export const fileKindEnum = pgEnum('file_kind', ['image', 'file']);
+
+export const projectFiles = pgTable(
+  'project_files',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** image: a foto do projeto, uma só */
+    kind: fileKindEnum('kind').notNull(),
+    name: varchar('name', { length: 150 }).notNull(),
+    size: integer('size').notNull(),
+    uploadedBy: integer('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('project_files_project_idx').on(t.projectId),
+    uniqueIndex('project_files_image_unique').on(t.projectId).where(sql`${t.kind} = 'image'`),
+  ],
+);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * O conteúdo dos arquivos, em pedaços de 1 MB: enviar e baixar não põe o arquivo inteiro na memória.
+ * No banco porque o disco do plano grátis do Render é apagado a cada publicação.
+ */
+export const fileChunks = pgTable(
+  'file_chunks',
+  {
+    fileId: integer('file_id')
+      .notNull()
+      .references(() => projectFiles.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    data: bytea('data').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.fileId, t.position] })],
 );

@@ -43,6 +43,13 @@
       "when": 1798640801200,
       "tag": "0005_peso_preco_medidas",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798641099972,
+      "tag": "0006_projetos",
+      "breakpoints": true
     }
   ]
 }

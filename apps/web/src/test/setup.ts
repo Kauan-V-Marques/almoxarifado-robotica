@@ -16,3 +16,14 @@ afterEach(() => {
   clearSession();
 });
 afterAll(() => server.close());
+
+// O fetch do Node não entende o File do jsdom (no navegador os dois são o mesmo): manda os bytes
+const originalFetch = globalThis.fetch;
+beforeAll(() => {
+  const patched = globalThis.fetch;
+  globalThis.fetch = async (input, init) =>
+    patched(input, init?.body instanceof Blob ? { ...init, body: await init.body.arrayBuffer() } : init);
+});
+afterAll(() => {
+  globalThis.fetch = originalFetch;
+});

@@ -13,12 +13,17 @@ import type {
   MemberUpdate,
   NewMemberInput,
   Permission,
+  Project,
+  ProjectInput,
+  ProjectItemInput,
+  ProjectItemUpdate,
   Stock,
   StockInput,
+  StorageUsage,
 } from '@almox/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { api, del, patch, post, put } from './client';
+import { api, del, getBlob, patch, post, put, upload } from './client';
 
 export type LoanStatus = 'open' | 'overdue' | 'returned';
 
@@ -28,6 +33,7 @@ export const keys = {
   stocks: ['stocks'] as const,
   loans: (status: LoanStatus) => ['loans', status] as const,
   dashboard: ['dashboard'] as const,
+  projects: ['projects'] as const,
   members: ['members'] as const,
   defaultPermissions: ['default-permissions'] as const,
   authConfig: ['auth-config'] as const,
@@ -62,7 +68,7 @@ export const useMembers = () => useQuery({ queryKey: keys.members, queryFn: () =
 function useInvalidateInventory() {
   const client = useQueryClient();
   return () =>
-    Promise.all(['components', 'loans', 'dashboard', 'stocks'].map((key) => client.invalidateQueries({ queryKey: [key] })));
+    Promise.all(['components', 'loans', 'dashboard', 'stocks', 'projects'].map((key) => client.invalidateQueries({ queryKey: [key] })));
 }
 
 export function useSaveComponent() {
@@ -172,3 +178,66 @@ export function useCreateMember() {
     onSuccess: () => client.invalidateQueries({ queryKey: keys.members }),
   });
 }
+
+// ---------- Projetos ----------
+
+export const useProjects = (enabled = true) =>
+  useQuery({ queryKey: keys.projects, queryFn: () => api<Project[]>('/api/projects'), enabled });
+
+export const useProject = (id: number) =>
+  useQuery({ queryKey: [...keys.projects, id], queryFn: () => api<Project>(`/api/projects/${id}`) });
+
+export const useStorage = () =>
+  useQuery({ queryKey: [...keys.projects, 'storage'], queryFn: () => api<StorageUsage>('/api/projects/storage') });
+
+/** A peça posta num projeto muda o que falta nos outros: recarrega todos */
+function useProjectMutation<T, R = Project>(mutationFn: (input: T) => Promise<R>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    // A resposta já traz o projeto como ficou; o resto recarrega por trás, sem segurar a tela
+    onSuccess: (result) => {
+      const project = result as Project | undefined;
+      if (project) client.setQueryData([...keys.projects, project.id], project);
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: keys.projects }),
+  });
+}
+
+const sendFile = (id: number, file: Blob, name: string, kind: 'image' | 'file') =>
+  upload<Project>(`/api/projects/${id}/files?${new URLSearchParams({ name, kind })}`, file);
+
+export const useSaveProject = () =>
+  useProjectMutation(({ id, data }: { id?: number; data: ProjectInput }) =>
+    id ? put<Project>(`/api/projects/${id}`, data) : post<Project>('/api/projects', data),
+  );
+
+export const useDeleteProject = () => useProjectMutation((id: number) => del(`/api/projects/${id}`));
+
+export const useAddItem = (id: number) =>
+  useProjectMutation((item: ProjectItemInput) => post<Project>(`/api/projects/${id}/items`, item));
+
+export const useUpdateItem = (id: number) =>
+  useProjectMutation(({ itemId, data }: { itemId: number; data: ProjectItemUpdate }) =>
+    put<Project>(`/api/projects/${id}/items/${itemId}`, data),
+  );
+
+export const useRemoveItem = (id: number) =>
+  useProjectMutation((itemId: number) => api<Project>(`/api/projects/${id}/items/${itemId}`, { method: 'DELETE' }));
+
+export const useUploadFile = () =>
+  useProjectMutation(({ id, file, name, kind }: { id: number; file: Blob; name: string; kind: 'image' | 'file' }) =>
+    sendFile(id, file, name, kind),
+  );
+
+export const useRemoveFile = (id: number) =>
+  useProjectMutation((fileId: number) => api<Project>(`/api/projects/${id}/files/${fileId}`, { method: 'DELETE' }));
+
+/** Foto ou STL. O conteúdo de um arquivo não muda: fica guardado enquanto a aba estiver aberta */
+export const useFileView = (projectId: number, fileId: number | null) =>
+  useQuery({
+    queryKey: ['file', fileId],
+    queryFn: () => getBlob(`/api/projects/${projectId}/files/${fileId}/view`),
+    enabled: fileId !== null,
+    staleTime: Infinity,
+  });
