@@ -1,4 +1,5 @@
 import type {
+  AuthConfig,
   Category,
   ComponentInput,
   ComponentItem,
@@ -19,7 +20,12 @@ export const keys = {
   loans: (status: LoanStatus) => ['loans', status] as const,
   dashboard: ['dashboard'] as const,
   members: ['members'] as const,
+  authConfig: ['auth-config'] as const,
 };
+
+/** Quais formas de entrar estão ligadas no servidor (Google, e-mail) */
+export const useAuthConfig = () =>
+  useQuery({ queryKey: keys.authConfig, queryFn: () => api<AuthConfig>('/api/auth/config'), staleTime: Infinity });
 
 export function useComponents(search = '', category: Category | '' = '') {
   const params = new URLSearchParams();

@@ -1,13 +1,14 @@
-import type { LoginInput, User } from '@almox/shared';
+import type { User } from '@almox/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
-import { clearSession, post, refreshSession, setSessionListener, startSession } from '../api/client';
+import { clearSession, post, refreshSession, type Session, setSessionListener, startSession } from '../api/client';
 
 interface AuthState {
   user: User | null;
   loading: boolean;
-  login: (credentials: LoginInput) => Promise<void>;
+  /** Rotas que devolvem uma sessão: login, confirmação de e-mail e senha nova */
+  signIn: (path: string, body: unknown) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -27,8 +28,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthState = {
     user,
     loading,
-    login: async (credentials) => {
-      startSession(await post<{ accessToken: string; user: User }>('/api/auth/login', credentials));
+    signIn: async (path, body) => {
+      const session = await post<Session>(path, body);
+      queryClient.clear(); // nada de quem estava logado antes neste navegador
+      startSession(session);
     },
     logout: async () => {
       await post('/api/auth/logout').catch(() => undefined);

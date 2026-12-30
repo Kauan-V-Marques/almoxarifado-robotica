@@ -1,6 +1,6 @@
 import { hashPassword } from '../auth/password.js';
 import type { Database } from './client.js';
-import { components, loans, refreshTokens, users } from './schema.js';
+import { components, emailTokens, loans, refreshTokens, users } from './schema.js';
 
 export const DEMO_PASSWORD = 'robotica123';
 
@@ -10,6 +10,7 @@ const DAY = 86_400_000;
 export async function seed(db: Database) {
   await db.delete(loans);
   await db.delete(refreshTokens);
+  await db.delete(emailTokens);
   await db.delete(components);
   await db.delete(users);
 

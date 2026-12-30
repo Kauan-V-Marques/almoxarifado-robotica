@@ -1,6 +1,6 @@
 import type { ApiError, User } from '@almox/shared';
 
-const API_URL = import.meta.env.VITE_API_URL ?? '';
+export const API_URL = import.meta.env.VITE_API_URL ?? '';
 
 export class ApiRequestError extends Error {
   constructor(
@@ -12,7 +12,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-interface Session {
+export interface Session {
   accessToken: string;
   user: User;
 }

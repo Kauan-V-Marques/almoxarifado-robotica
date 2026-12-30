@@ -22,6 +22,16 @@ services:
       # Render puts a proxy in front of the service: the client IP comes from X-Forwarded-For
       - key: TRUST_PROXY
         value: "true"
-      # Loads the demo team on an empty database, so visitors can sign in right away
-      - key: SEED_DEMO
-        value: "true"
+      # No SEED_DEMO here: its accounts have a public password. The first captain is whoever owns this e-mail
+      - key: CAPTAIN_EMAIL
+        sync: false
+      # Sign in with Google (redirect URI: https://<service>.onrender.com/api/auth/google/callback)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Sign-up and password reset e-mails, through Brevo's HTTPS API (free Render services block SMTP)
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

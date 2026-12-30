@@ -5,13 +5,21 @@ import { ApiRequestError } from './api/client';
 import { AuthProvider } from './auth/AuthContext';
 import { Layout, RequireAuth, RequireCaptain } from './components/Layout';
 import { ComponentsPage } from './pages/ComponentsPage';
+import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoansPage } from './pages/LoansPage';
 import { LoginPage } from './pages/LoginPage';
 import { MembersPage } from './pages/MembersPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 export const routes = [
   { path: '/login', element: <LoginPage /> },
+  { path: '/criar-conta', element: <RegisterPage /> },
+  { path: '/confirmar-email', element: <ConfirmEmailPage /> },
+  { path: '/esqueci-senha', element: <ForgotPasswordPage /> },
+  { path: '/redefinir-senha', element: <ResetPasswordPage /> },
   {
     element: <RequireAuth />,
     children: [

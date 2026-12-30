@@ -1,22 +1,56 @@
-import { loginSchema, type User } from '@almox/shared';
+import {
+  type AuthConfig,
+  confirmEmailSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  type User,
+} from '@almox/shared';
 import { and, eq, gt, isNull } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 
 import type { Database } from '../db/client.js';
 import { refreshTokens, users } from '../db/schema.js';
 import { HttpError } from '../errors.js';
-import { newRefreshToken, sha256, verifyPassword } from './password.js';
+import type { Mailer } from '../mail.js';
+import { accounts, PasswordRequiredError } from './accounts.js';
+import { type Google, newAttempt } from './google.js';
+import { hashPassword, newToken, sha256, verifyPassword } from './password.js';
 import type { TokenPayload } from './plugin.js';
 
 const REFRESH_COOKIE = 'almox_refresh';
 const REFRESH_TTL_DAYS = 7;
+const GOOGLE_COOKIE = 'almox_google';
+const GOOGLE_PATH = '/api/auth/google';
 
-export function authRoutes(db: Database, options: { secureCookies: boolean; loginRateLimit: number }) {
+// Só páginas do próprio site ("/emprestimos"): nunca um endereço de fora
+const nextPath = z.string().regex(/^\/[a-z-]*$/).catch('/');
+const googleCookieSchema = z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), next: nextPath });
+const googleCallbackSchema = z.object({ code: z.string().min(1), state: z.string().min(1) });
+
+interface AuthOptions {
+  secureCookies: boolean;
+  loginRateLimit: number;
+  emailRateLimit: number;
+  appUrl: string;
+  captainEmail?: string;
+  mailer: Mailer | null;
+  google: Google | null;
+}
+
+export function authRoutes(db: Database, options: AuthOptions) {
+  const { google, mailer } = options;
+  const account = accounts(db, options);
+  // Conferida quando o e-mail não existe: sem isto a resposta mais rápida revelaria quem tem conta
+  const dummyHash = hashPassword('senha de ninguém');
+
   return async (app: FastifyInstance) => {
     const toUser = (u: typeof users.$inferSelect): User => ({ id: u.id, name: u.name, email: u.email, role: u.role });
 
     async function startSession(reply: FastifyReply, user: typeof users.$inferSelect) {
-      const { token, hash } = newRefreshToken();
+      const { token, hash } = newToken();
       await db.insert(refreshTokens).values({
         userId: user.id,
         tokenHash: hash,
@@ -42,12 +76,84 @@ export function authRoutes(db: Database, options: { secureCookies: boolean; logi
         const [user] = await db.select().from(users).where(eq(users.email, email));
 
         // Mesma mensagem para e-mail inexistente e senha errada: não revela quem tem conta
-        if (!user || !(await verifyPassword(password, user.passwordHash))) {
+        const passwordOk = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
+        if (!user?.passwordHash || !passwordOk) {
           throw new HttpError(401, 'E-mail ou senha incorretos.');
         }
         return startSession(reply, user);
       },
     );
+
+    app.get('/config', async (): Promise<AuthConfig> => ({ google: google !== null, email: mailer !== null }));
+
+    // ---------- Cadastro e senha nova (links por e-mail) ----------
+
+    const emailLimit = { config: { rateLimit: { max: options.emailRateLimit, timeWindow: '1 hour' } } };
+    const requireMailer = () => {
+      if (!mailer) throw new HttpError(503, 'O envio de e-mails não está configurado neste servidor.');
+      return mailer;
+    };
+    /** Responde sem esperar o e-mail sair: o tempo de resposta revelaria quem tem conta. */
+    const inBackground = (request: FastifyRequest, task: Promise<void>) => {
+      task.catch((error: unknown) => request.log.error({ err: error }, 'e-mail não enviado'));
+    };
+
+    app.post('/register', emailLimit, async (request, reply) => {
+      const data = registerSchema.parse(request.body);
+      inBackground(request, account.requestSignup(requireMailer(), data));
+      return reply.status(202).send({ message: 'Enviamos um link para o seu e-mail.' });
+    });
+
+    app.post('/confirm-email', async (request, reply) => {
+      const { token } = confirmEmailSchema.parse(request.body);
+      return startSession(reply, await account.confirmSignup(token));
+    });
+
+    app.post('/forgot-password', emailLimit, async (request, reply) => {
+      const { email } = forgotPasswordSchema.parse(request.body);
+      inBackground(request, account.requestReset(requireMailer(), email));
+      return reply.status(202).send({ message: 'Se houver uma conta com este e-mail, enviamos um link.' });
+    });
+
+    app.post('/reset-password', async (request, reply) => {
+      const { token, password } = resetPasswordSchema.parse(request.body);
+      return startSession(reply, await account.resetPassword(token, password));
+    });
+
+    // ---------- Google (OpenID Connect) ----------
+
+    if (google) {
+      // Lax, e não Strict: o cookie precisa voltar na navegação que vem do site do Google
+      const cookie = { httpOnly: true, secure: options.secureCookies, sameSite: 'lax', path: GOOGLE_PATH } as const;
+
+      app.get('/google', async (request, reply) => {
+        const { next } = z.object({ next: nextPath }).parse(request.query);
+        const attempt = newAttempt();
+        reply.setCookie(GOOGLE_COOKIE, JSON.stringify({ ...attempt, next }), { ...cookie, maxAge: 600 });
+        return reply.redirect(google.authorizeUrl(attempt));
+      });
+
+      app.get('/google/callback', async (request, reply) => {
+        const fail = (reason: string) => reply.redirect(`${options.appUrl}/login?erro=${reason}`);
+        reply.clearCookie(GOOGLE_COOKIE, cookie);
+        try {
+          const query = googleCallbackSchema.safeParse(request.query);
+          if (!query.success) return fail('google-cancelado');
+          const attempt = googleCookieSchema.parse(JSON.parse(request.cookies[GOOGLE_COOKIE] ?? '{}'));
+          // O login tem que terminar no mesmo navegador em que começou (CSRF)
+          if (attempt.state !== query.data.state) return fail('google-falhou');
+
+          const user = await account.fromGoogle(await google.exchange(query.data.code, attempt));
+          // Só o cookie de refresh: ao abrir, o site troca por um access token, como num F5
+          await startSession(reply, user);
+          return reply.redirect(`${options.appUrl}${attempt.next}`);
+        } catch (error) {
+          if (error instanceof PasswordRequiredError) return fail('google-use-senha');
+          request.log.warn({ err: error }, 'login com Google falhou');
+          return fail('google-falhou');
+        }
+      });
+    }
 
     // Troca o refresh token por um novo par (rotação): cada refresh só pode ser usado uma vez
     app.post('/refresh', async (request, reply) => {

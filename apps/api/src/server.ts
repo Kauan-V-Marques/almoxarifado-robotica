@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { promoteCaptain } from './auth/accounts.js';
 import { createDatabase } from './db/client.js';
 import { prepareDatabase } from './db/migrate.js';
 import { loadEnv } from './env.js';
@@ -10,6 +11,8 @@ async function main() {
   // SEED_DEMO=true: com o banco vazio, carrega a equipe de exemplo (docker compose, Kubernetes de teste)
   const { seeded } = await prepareDatabase(db, { seedDemo: env.SEED_DEMO });
   if (seeded) console.log('Dados de exemplo carregados (senha: robotica123).');
+
+  if (env.CAPTAIN_EMAIL) await promoteCaptain(db, env.CAPTAIN_EMAIL);
 
   const app = await buildApp(db, env);
   await app.listen({ port: env.PORT, host: env.HOST });

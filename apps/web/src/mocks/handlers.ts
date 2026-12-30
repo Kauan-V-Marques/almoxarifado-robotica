@@ -115,6 +115,9 @@ async function body(request: Request): Promise<unknown> {
 }
 
 export const handlers = [
+  // A demonstração não tem servidor para enviar e-mails nem falar com o Google: a tela esconde os dois
+  http.get('*/api/auth/config', () => HttpResponse.json({ google: false, email: false })),
+
   http.post('*/api/auth/login', async ({ request }) => {
     const parsed = loginSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);

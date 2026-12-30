@@ -42,6 +42,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 - **Two roles:**
   - the **captain** registers components and team members and sees everyone's loans
   - a **member** borrows and returns only their own items
+- **Accounts:** sign in with Google, or create an account with e-mail confirmation; password reset by e-mail
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
 - **Loans:** due date, purpose and automatic overdue flag
 - **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
@@ -53,6 +54,10 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 |---|---|
 | Passwords | `scrypt` with a random salt (native Node crypto), compared in constant time |
 | Session | 15-minute JWT access token kept **only in memory**, plus a random refresh token in an **httpOnly + SameSite=Strict** cookie |
+| Google sign-in | OpenID Connect authorization code flow with **PKCE, state and nonce**; accounts are matched by Google's permanent ID, and an existing account is linked by e-mail only when Google is authoritative for that address |
+| E-mail links | Random single-use tokens (24 h to confirm, 1 h to reset), stored as SHA-256 and carried after the `#` so they never reach server logs; the account exists only after confirmation |
+| Password reset | Ends every session of that account; sign-up and reset answer the same whether or not the e-mail has an account |
+| E-mail abuse | Per-IP limit plus at most 5 messages per hour to the same address |
 | Refresh | **Rotation:** each refresh token works once and only its SHA-256 hash is stored; logout revokes it |
 | Brute force | Per-IP login rate limit (`X-Forwarded-For` is honoured only with `TRUST_PROXY=true`), and the same message for unknown e-mail and wrong password |
 | Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
@@ -102,6 +107,10 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | `POST` | `/api/auth/login` · `/refresh` · `/logout` | anyone | rate-limited login; refresh rotates the cookie |
+| `POST` | `/api/auth/register` · `/confirm-email` | anyone | e-mails a link; confirming creates the account and signs in |
+| `POST` | `/api/auth/forgot-password` · `/reset-password` | anyone | e-mails a link; resetting signs in |
+| `GET` | `/api/auth/google` · `/google/callback` | anyone | Google sign-in (only when configured) |
+| `GET` | `/api/auth/config` | anyone | which sign-in options are on |
 | `GET` | `/api/auth/me` | signed in | current user |
 | `GET` | `/api/components?search=&category=` | signed in | available and on-loan quantities computed in SQL |
 | `POST` `PUT` `DELETE` | `/api/components[/:id]` | captain | quantity cannot drop below what is on loan; components with loan history cannot be deleted |
@@ -136,6 +145,8 @@ JWT_SECRET=a-secret-with-at-least-32-characters npm run dev:api
 npm run dev:web                         # http://localhost:5173
 ```
 
+In development without Brevo, the e-mails (with their links) are printed in the API terminal.
+
 ## Deploy for free (Render + Neon)
 
 The [GitHub Pages demo](https://kauan-v-marques.github.io/almoxarifado-robotica/) mocks the API in the browser. To run the **real stack** online at no cost, the repository ships a single-container image ([`Dockerfile`](Dockerfile) at the root) in which the API also serves the built web app, plus a [Render Blueprint](render.yaml):
@@ -146,9 +157,15 @@ flowchart LR
     R -->|TLS| N[("Neon free PostgreSQL")]
 ```
 
-1. **Database (Neon):** sign up at [neon.tech](https://neon.tech) → *New project* (name `almoxarifado`, region *AWS US East 1 (N. Virginia)*, the same region as the Render service: Render has no South American region, and keeping the app and the database together avoids a slow round trip on every query) → on the dashboard click *Connect* and copy the connection string. It looks like `postgresql://user:password@ep-xxx.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require` and can be pasted as is.
-2. **App (Render):** sign up at [render.com](https://render.com) with GitHub → *New* → *Blueprint* → pick this repository → Render reads `render.yaml` and asks for `DATABASE_URL`: paste the Neon string → *Deploy Blueprint*.
-3. Wait for the first build (a few minutes). On startup the API runs the migrations and, with the database empty, loads the demo team (`SEED_DEMO=true`). Open `https://<service-name>.onrender.com` and sign in as `capitao@almox.dev` / `robotica123`.
+All four services below have a free plan that covers this app, without a paid domain.
+
+1. **Database (Neon):** sign up at [neon.tech](https://neon.tech) → *New project* (region *AWS US East 1 (N. Virginia)*, next to the Render service) → *Connect* → copy the connection string. It can be pasted as is.
+2. **E-mail (Brevo):** sign up at [brevo.com](https://www.brevo.com) → *Senders* → add and confirm your address → *SMTP & API* → *API keys* → create a key. Free Render services block SMTP, so the API uses Brevo's HTTPS endpoint. Without your own domain Brevo replaces the visible sender address, and messages are more likely to land in spam.
+3. **App (Render):** sign up at [render.com](https://render.com) with GitHub → *New* → *Blueprint* → pick this repository → fill in `DATABASE_URL`, `CAPTAIN_EMAIL` (your e-mail), `BREVO_API_KEY` and `MAIL_FROM` (the confirmed sender). Leave the Google fields empty for now → *Deploy Blueprint*.
+4. **Google:** in the [Google Cloud console](https://console.cloud.google.com/auth/overview) create a project → configure the consent screen (*External*, no extra scopes) → *Publish app*, so anyone can sign in → *Clients* → *Create client* → *Web application* → authorized redirect URI `https://<service-name>.onrender.com/api/auth/google/callback`. Paste the client ID and secret into `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Render's *Environment* tab.
+5. Open `https://<service-name>.onrender.com` and create an account with the `CAPTAIN_EMAIL` address: it becomes the captain. Everyone else joins as a member.
+
+The deployed app starts empty. The demo accounts (`SEED_DEMO`) have a public password, so keep them out of a real installation.
 
 `JWT_SECRET` is generated by Render, `TRUST_PROXY` is on because Render sits behind a proxy, and every push to `main` redeploys automatically. Free-tier caveats: the service sleeps after a period without traffic, so the first visit after that takes about a minute to wake it up; Neon also suspends an idle database and resumes it on the next query. Limits change over time, so check the current free plans of [Render](https://render.com/docs/free) and [Neon](https://neon.com/pricing).
 
@@ -173,7 +190,12 @@ The API validates its environment at startup and exits with a message naming eac
 | `TRUST_PROXY` | `false` | read the client IP from `X-Forwarded-For`; enable only behind a proxy (it is on in `docker-compose.yml`) |
 | `SEED_DEMO` | `false` | load the sample team when the database is empty |
 | `WEB_DIST_DIR` | *(unset)* | folder with the web build (`index.html`); when set, the API also serves the site with SPA fallback and long-lived caching for `/assets/` (set in the root `Dockerfile`) |
-| `NODE_ENV` | `development` | `production` enables secure cookies and disables request logs |
+| `APP_URL` | `RENDER_EXTERNAL_URL`, else `http://localhost:5173` | public address of the site, used in e-mail links and in the Google redirect |
+| `CAPTAIN_EMAIL` | *(unset)* | the account with this e-mail is a captain; set it to create the first one |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(unset)* | turn on Google sign-in; redirect URI `<APP_URL>/api/auth/google/callback` |
+| `BREVO_API_KEY` / `MAIL_FROM` | *(unset)* | turn on sign-up and password reset by e-mail |
+| `EMAIL_RATE_LIMIT` | `20` | sign-up and password reset requests per hour per client IP |
+| `NODE_ENV` | `development` | `production` enables secure cookies and logs only warnings and errors |
 | `VITE_API_URL` | *(same origin)* | front-end build: API base URL |
 
 ## Tests
@@ -182,10 +204,12 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-79 tests in total; every API test file creates and drops its own database.
+122 tests in total; every API test file creates and drops its own database.
 
-**API (47 tests, real PostgreSQL):**
+**API (81 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
+- sign-up, e-mail confirmation, password reset, single-use and expired links
+- Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
 - invalid token, refresh rotation and revocation, login rate limit (also behind a proxy)
 - captain/member permissions, including reading a single loan
 - available-stock math, borrowing more than available, returns by someone else
@@ -197,13 +221,14 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (16 tests, MSW mocking the API):**
+**Front-end (24 tests, MSW mocking the API):**
+- sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-**Shared schemas (16 tests):** normalisation and limits of every form.
+**Shared schemas (17 tests):** normalisation and limits of every form.
 
 GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds the Docker images, boots the single-container image against PostgreSQL (site, SPA route and a real login) and publishes the demo to GitHub Pages.
 
@@ -213,7 +238,8 @@ The Kubernetes deployment (Helm + Terraform, tested on a real cluster in CI) liv
 
 ```text
 apps/api/          Fastify API
-  src/auth/        login, JWT plugin, password hashing
+  src/auth/        login, accounts, Google sign-in, JWT plugin, password hashing
+  src/mail.ts      e-mail through Brevo's HTTPS API
   src/routes/      components, loans, dashboard, members
   src/db/          Drizzle schema, migrations runner, seed
   src/web.ts       serves the web build when WEB_DIST_DIR is set
@@ -241,7 +267,8 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Autenticação segura: senhas com scrypt, access token JWT de 15 minutos só na memória, refresh token com rotação em cookie httpOnly SameSite=Strict (no banco fica só o hash SHA-256) e limite de tentativas de login
 - Trava de linha no PostgreSQL: dois empréstimos simultâneos nunca levam mais do que existe (coberto por teste)
 - Os mesmos schemas Zod validam os formulários e a API
-- 79 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
+- 122 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

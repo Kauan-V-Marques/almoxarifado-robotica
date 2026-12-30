@@ -20,6 +20,13 @@ services:
       DATABASE_URL: postgres://almox:almox@db:5432/almox
       JWT_SECRET: ${JWT_SECRET:-troque-este-segredo-em-producao-por-um-bem-longo}
       CORS_ORIGIN: http://localhost:8080
+      APP_URL: http://localhost:8080
+      # Opcionais: sem elas a tela esconde o Google e o cadastro por e-mail
+      CAPTAIN_EMAIL: ${CAPTAIN_EMAIL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       SEED_DEMO: "true"
       # A API só é acessível pelo nginx: sem isto todo cliente teria o IP do nginx e
       # dividiria o mesmo limite de tentativas de login

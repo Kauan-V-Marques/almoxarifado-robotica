@@ -21,8 +21,8 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-/** Token opaco e aleatório para o refresh; no banco vai só o SHA-256 dele. */
-export function newRefreshToken(): { token: string; hash: string } {
+/** Token opaco e aleatório (refresh e links de e-mail); no banco vai só o SHA-256 dele. */
+export function newToken(): { token: string; hash: string } {
   const token = randomBytes(32).toString('base64url');
   return { token, hash: sha256(token) };
 }

@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['captain', 'member']);
+/** signup: confirma o e-mail e só então cria a conta. reset: define uma senha nova. */
+export const emailTokenKindEnum = pgEnum('email_token_kind', ['signup', 'reset']);
 export const categoryEnum = pgEnum('category', [
   'sensor',
   'motor',
@@ -18,11 +20,14 @@ export const users = pgTable(
     id: serial('id').primaryKey(),
     name: varchar('name', { length: 80 }).notNull(),
     email: varchar('email', { length: 120 }).notNull(),
-    passwordHash: text('password_hash').notNull(),
+    // Nula em quem só entra com o Google
+    passwordHash: text('password_hash'),
+    // Identificador permanente da conta Google (claim "sub"); o e-mail pode mudar, ele não
+    googleSub: varchar('google_sub', { length: 255 }),
     role: roleEnum('role').notNull().default('member'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('users_email_unique').on(t.email)],
+  (t) => [uniqueIndex('users_email_unique').on(t.email), uniqueIndex('users_google_sub_unique').on(t.googleSub)],
 );
 
 // Guardamos só o hash do refresh token: se o banco vazar, os tokens não servem para nada
@@ -38,6 +43,23 @@ export const refreshTokens = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
   (t) => [uniqueIndex('refresh_tokens_hash_unique').on(t.tokenHash)],
+);
+
+// Links enviados por e-mail. Também só o hash; cada link vale uma vez e por pouco tempo.
+// No cadastro, nome e senha esperam aqui: a conta só passa a existir com o e-mail confirmado.
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    id: serial('id').primaryKey(),
+    kind: emailTokenKindEnum('kind').notNull(),
+    email: varchar('email', { length: 120 }).notNull(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    name: varchar('name', { length: 80 }),
+    passwordHash: text('password_hash'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex('email_tokens_hash_unique').on(t.tokenHash), index('email_tokens_email_idx').on(t.email)],
 );
 
 export const components = pgTable(

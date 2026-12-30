@@ -5,17 +5,26 @@ import { sql } from 'drizzle-orm';
 import Fastify from 'fastify';
 
 import { authPlugin } from './auth/plugin.js';
+import { type Google, googleClient } from './auth/google.js';
 import { authRoutes } from './auth/routes.js';
 import type { Database } from './db/client.js';
 import type { Env } from './env.js';
 import { registerErrorHandler } from './errors.js';
+import { createMailer, type Mailer } from './mail.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { memberRoutes } from './routes/members.js';
 import { registerWebApp } from './web.js';
 
-export async function buildApp(db: Database, env: Env) {
+/** Serviços externos; os testes passam versões falsas. */
+export interface Services {
+  mailer?: Mailer | null;
+  google?: Google | null;
+}
+
+export async function buildApp(db: Database, env: Env, services: Services = {}) {
   const app = Fastify({
-    logger: env.NODE_ENV === 'development' ? { level: 'info' } : false,
+    // Em produção, só avisos e erros (ex.: e-mail que não saiu), sem uma linha por requisição
+    logger: env.NODE_ENV === 'test' ? false : { level: env.NODE_ENV === 'development' ? 'info' : 'warn' },
     trustProxy: env.TRUST_PROXY,
   });
 
@@ -40,7 +49,15 @@ export async function buildApp(db: Database, env: Env) {
     }
   });
   await app.register(
-    authRoutes(db, { secureCookies: env.NODE_ENV === 'production', loginRateLimit: env.LOGIN_RATE_LIMIT }),
+    authRoutes(db, {
+      secureCookies: env.NODE_ENV === 'production',
+      loginRateLimit: env.LOGIN_RATE_LIMIT,
+      emailRateLimit: env.EMAIL_RATE_LIMIT,
+      appUrl: env.APP_URL,
+      captainEmail: env.CAPTAIN_EMAIL,
+      mailer: services.mailer === undefined ? createMailer(env) : services.mailer,
+      google: services.google === undefined ? googleClient(env) : services.google,
+    }),
     { prefix: '/api/auth' },
   );
   await app.register(memberRoutes(db), { prefix: '/api/members' });

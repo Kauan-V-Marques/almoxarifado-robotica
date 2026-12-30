@@ -3,11 +3,12 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 
-import { buildApp } from '../src/app.js';
+import { buildApp, type Services } from '../src/app.js';
 import { createDatabase, type Database } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { DEMO_PASSWORD, seed } from '../src/db/seed.js';
 import { loadEnv } from '../src/env.js';
+import type { Mail } from '../src/mail.js';
 
 /**
  * Cada arquivo de teste ganha um banco PostgreSQL próprio, criado pelas migrations
@@ -18,6 +19,8 @@ const SERVER_URL = process.env.TEST_DATABASE_URL ?? 'postgres://almox:almox@loca
 export interface TestContext {
   app: FastifyInstance;
   db: Database;
+  /** E-mails "enviados" pela API */
+  mails: Mail[];
   reset: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -44,7 +47,7 @@ export async function createEmptyDatabase() {
 }
 
 export async function createTestContext(
-  options: { loginRateLimit?: number; trustProxy?: boolean } = {},
+  options: { loginRateLimit?: number; trustProxy?: boolean; env?: NodeJS.ProcessEnv; services?: Services } = {},
 ): Promise<TestContext> {
   const database = await createEmptyDatabase();
   const { db, pool } = createDatabase(database.url);
@@ -57,13 +60,19 @@ export async function createTestContext(
     // Os testes fazem muitos logins seguidos; o limite real é testado à parte
     LOGIN_RATE_LIMIT: String(options.loginRateLimit ?? 1000),
     TRUST_PROXY: String(options.trustProxy ?? false),
+    EMAIL_RATE_LIMIT: '1000',
+    ...options.env,
   });
-  const app = await buildApp(db, env);
+  const mails: Mail[] = [];
+  const mailer = { send: async (mail: Mail) => void mails.push(mail) };
+  const app = await buildApp(db, env, { mailer, google: null, ...options.services });
 
   return {
     app,
     db,
+    mails,
     reset: async () => {
+      mails.length = 0;
       await seed(db);
     },
     close: async () => {
