@@ -45,7 +45,7 @@ export function LoansPage() {
         {data && data.length === 0 && <p className="p-6 text-sm text-zinc-500">Nada por aqui.</p>}
         {data && data.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="stack-table w-full text-left text-sm">
               <thead className="bg-zinc-100 text-xs text-zinc-600 dark:text-zinc-400 dark:bg-zinc-800/50">
                 <tr>
                   <th className="px-4 py-2">Componente</th>
@@ -59,20 +59,20 @@ export function LoansPage() {
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {data.map((loan) => (
                   <tr key={loan.id}>
-                    <td className="px-4 py-3 font-medium">
+                    <td data-wide className="px-4 py-3 font-medium">
                       {loan.quantity}× {loan.component.name}
                       <p className="text-xs font-normal text-zinc-500">{loan.component.stockName}</p>
                     </td>
-                    {seesAll && <td className="px-4 py-3">{loan.user.name}</td>}
-                    <td className="px-4 py-3">{loan.purpose}</td>
-                    <td className="px-4 py-3">{formatDate(loan.borrowedAt)}</td>
-                    <td className="px-4 py-3">
+                    {seesAll && <td data-label="Membro" className="px-4 py-3">{loan.user.name}</td>}
+                    <td data-label="Finalidade" className="px-4 py-3">{loan.purpose}</td>
+                    <td data-label="Retirada" className="px-4 py-3">{formatDate(loan.borrowedAt)}</td>
+                    <td data-label="Prazo" className="px-4 py-3">
                       {formatDate(loan.dueAt)} {loan.overdue && <Badge tone="red">Atrasado</Badge>}
                       {loan.returnedAt && <Badge tone="green">Devolvido {formatDate(loan.returnedAt)}</Badge>}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-wide className="px-4 py-3 text-right">
                       {!loan.returnedAt && (loan.user.id === user?.id || can('returnAnyLoan')) && (
-                        <ReturnButton loan={loan}>Registrar devolução</ReturnButton>
+                        <ReturnButton loan={loan} className="max-sm:w-full">Registrar devolução</ReturnButton>
                       )}
                     </td>
                   </tr>

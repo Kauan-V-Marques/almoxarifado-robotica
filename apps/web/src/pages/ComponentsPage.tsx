@@ -299,7 +299,7 @@ export function ComponentsPage() {
         )}
         {data && data.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="stack-table w-full text-left text-sm">
               <thead className="bg-zinc-100 text-xs text-zinc-600 dark:text-zinc-400 dark:bg-zinc-800/50">
                 <tr>
                   <th className="px-4 py-2">Componente</th>
@@ -313,7 +313,7 @@ export function ComponentsPage() {
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {data.map((item) => (
                   <tr key={item.id} className="transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
-                    <td className="min-w-64 px-4 py-3">
+                    <td data-wide className="min-w-64 px-4 py-3">
                       <div className="flex items-center gap-3">
                         {item.photoId === null ? (
                           <ComponentPhoto item={item} />
@@ -337,26 +337,27 @@ export function ComponentsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Estoque" className="px-4 py-3">
                       <p>{item.stockName}</p>
                       <p className="text-xs text-zinc-500">{CATEGORIES[item.category]}</p>
                     </td>
-                    <td className="px-4 py-3">{item.location}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td data-label="Local" className="px-4 py-3">{item.location}</td>
+                    <td data-label="Disponível" className="px-4 py-3 text-right tabular-nums">
                       {item.lowStock && <Badge tone="orange">Repor</Badge>} {item.available}/{item.quantity}
-                      <span aria-hidden="true" className="mt-1.5 ml-auto block h-1 w-24 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                      <span aria-hidden="true" className="mt-1.5 block h-1 w-24 sm:ml-auto overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                         <span
                           className={`grow-bar block h-full rounded-full ${item.lowStock ? 'bg-orange-500' : 'bg-emerald-600'}`}
                           style={{ width: `${item.quantity === 0 ? 0 : (item.available / item.quantity) * 100}%` }}
                         />
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{item.onLoan}</td>
-                    <td className="px-4 py-3">
+                    <td data-label="Emprestado" className="px-4 py-3 text-right tabular-nums">{item.onLoan}</td>
+                    <td data-wide className="px-4 py-3">
                       <div className="flex justify-end gap-2">
                         {can('borrow') && (
                           <Button
                             variant="secondary"
+                            className="max-sm:flex-1"
                             disabled={item.available === 0}
                             onClick={() => setDialog({ kind: 'borrow', item })}
                           >
