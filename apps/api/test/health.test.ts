@@ -42,6 +42,13 @@ describe('health checks sem banco', () => {
     await app.close();
   });
 
+  it('a liveness diz qual commit está publicado', async () => {
+    const env = loadEnv({ JWT_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres', NODE_ENV: 'test', RENDER_GIT_COMMIT: 'abc123' });
+    const app = await buildApp({} as Database, env, { mailer: null, google: null });
+    expect((await app.inject({ method: 'GET', url: '/api/health' })).json()).toEqual({ status: 'ok', version: 'abc123' });
+    await app.close();
+  });
+
   it('CORS libera cada origem configurada, inclusive depois de uma vírgula com espaço', async () => {
     const app = await buildApp(
       {} as Database,

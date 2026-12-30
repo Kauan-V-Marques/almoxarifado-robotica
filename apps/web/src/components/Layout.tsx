@@ -2,6 +2,7 @@ import { Bot, Boxes, ClipboardList, LayoutDashboard, LogOut, ShieldCheck, Users 
 import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { useAuth } from '../auth/AuthContext';
+import { SidebarCircuit } from './SidebarCircuit';
 import { type NavItem, TrackNav } from './TrackNav';
 import { Loading } from './ui';
 
@@ -48,7 +49,8 @@ export function Layout() {
           </div>
         </div>
         <TrackNav items={items} />
-        <div className="mt-auto hidden items-center justify-between gap-2 p-5 text-sm lg:flex">
+        <SidebarCircuit />
+        <div className="hidden items-center justify-between gap-2 p-5 text-sm lg:flex">
           <span className="min-w-0">
             <span className="block truncate font-semibold">{user?.name}</span>
             <span className="text-white/75">{isCaptain ? 'Capitão' : 'Membro'}</span>

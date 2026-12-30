@@ -26,6 +26,7 @@ import { FilterChips } from '../components/FilterChips';
 import { ImportDialog } from '../components/ImportDialog';
 import { PhotoField } from '../components/PhotoField';
 import { showToast } from '../components/toast';
+import { StockBanner } from '../components/StockBanner';
 import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
 import { downloadComponents } from '../spreadsheet/files';
@@ -214,6 +215,7 @@ export function ComponentsPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const { data, isLoading, error } = useComponents(search.trim(), category, stockId);
   const { data: stocks = [], isSuccess: stocksLoaded } = useStocks();
+  const openStock = stocks.find((stock) => stock.id === stockId);
   const close = () => setDialog(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const exportList = () => {
@@ -255,6 +257,9 @@ export function ComponentsPage() {
         onChange={setStockId}
         options={[{ value: null, name: 'Todos' }, ...stocks.map(({ id, name }) => ({ value: id, name }))]}
       />
+
+      {/* Com busca ou categoria a lista é só uma parte do estoque, e a contagem não valeria */}
+      {openStock && data && !search && !category && <StockBanner key={openStock.id} stock={openStock} items={data} />}
 
       <div className="flex flex-wrap gap-3">
         <div className="relative min-w-60 flex-1">

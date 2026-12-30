@@ -1,19 +1,18 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { RaceTrack } from './RaceTrack';
+import { ArenaShow } from './ArenaShow';
 import { Robot } from './Robot';
 
-/** Moldura das telas de quem ainda não entrou: a pista de um lado, o formulário do outro. */
+/** Moldura das telas de quem ainda não entrou: as arenas de um lado, o formulário do outro. */
 export function AuthCard({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
-      <div className="relative flex items-center overflow-hidden bg-mat text-white lg:flex-col lg:items-stretch lg:justify-between">
+      <div className="relative flex items-center overflow-hidden bg-mat text-white lg:h-screen lg:flex-col lg:items-stretch lg:justify-between">
         <h1 className="flex items-center gap-3 p-5 text-xl font-bold lg:p-10 lg:text-4xl">
           <Robot size={34} /> Almoxarifado da Equipe
         </h1>
-        <RaceTrack className="mx-auto hidden max-h-[72vh] w-full max-w-xl px-10 lg:block" />
-        <p className="hidden max-w-md p-10 text-white/80 lg:block">As peças, os empréstimos e os robôs da equipe num lugar só.</p>
+        <ArenaShow />
       </div>
       <main className="flex items-start justify-center bg-white p-6 pt-10 lg:items-center lg:pt-6 dark:bg-zinc-900">
         <div className="w-full max-w-sm">

@@ -37,6 +37,8 @@ const envSchema = z
     // Pasta com o build do front (vite build): a API também serve o site, num único serviço
     // (deploy gratuito em PaaS como o Render). Sem ela, o front fica no nginx ou no Vite.
     WEB_DIST_DIR: z.string().trim().min(1).optional(),
+    // Commit publicado, preenchido pelo Render: é como se confere que a versão nova entrou no ar
+    RENDER_GIT_COMMIT: optionalText,
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     // Endereço público do site: vai nos links dos e-mails e na volta do login do Google.
     // No Render, RENDER_EXTERNAL_URL já vem preenchida.

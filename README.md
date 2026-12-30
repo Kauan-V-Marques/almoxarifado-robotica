@@ -57,7 +57,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
   - Fusion, SolidWorks, STEP, STL and other files are kept for the team to download, and an **STL is shown in 3D** next to the charts (three.js, loaded only when there is a model)
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
 - **Loans:** due date, purpose and automatic overdue flag
-- **Look:** drawn from a line-following track: a small robot drives along the menu line to the open page, stockrooms are drawers that light up when something needs restocking, light and dark themes, phone layout, and no motion for people who ask the system for less
+- **Look:** drawn from a line-following track: a small robot drives along the menu line to the open page, stockrooms are drawers that light up when something needs restocking, and each category has its own animated scene in plain SVG and CSS (line follower, sumo, combat, hockey, circuits, planning), light and dark themes, phone layout, and no motion for people who ask the system for less
 - **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
 - **Shared validation:** the same Zod schemas validate the forms in the browser and the requests in the API
 
@@ -149,7 +149,7 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `GET` `POST` | `/api/members` | captain | accounts with role, block and open loans |
 | `GET` `PUT` | `/api/members/default-permissions` | captain | what new accounts start with |
 | `PATCH` `DELETE` | `/api/members/:id` | captain | change role, permissions or categories, block or unblock; an account with open loans cannot be deleted |
-| `GET` | `/api/health` | anyone | liveness: the process is up |
+| `GET` | `/api/health` | anyone | liveness: the process is up, and which commit is deployed (on Render) |
 | `GET` | `/api/health/ready` | anyone | readiness: `503` while the database is unreachable |
 
 Errors always have the shape `{ "error": "...", "details"?: { field: [messages] } }`.
@@ -234,9 +234,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-277 tests in total; every API test file creates and drops its own database.
+290 tests in total; every API test file creates and drops its own database.
 
-**API (121 tests, real PostgreSQL):**
+**API (122 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -257,7 +257,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (89 tests, MSW mocking the API):**
+**Front-end (101 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
@@ -310,7 +310,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
 - Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 277 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 290 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

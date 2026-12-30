@@ -137,7 +137,17 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
 }
 
 export function Loading() {
-  return <p className="p-6 text-sm text-zinc-500 motion-safe:animate-pulse">Carregando...</p>;
+  return (
+    <p className="flex items-center gap-3 p-6 text-sm text-zinc-500">
+      <svg viewBox="0 0 64 20" className="h-5 w-16" aria-hidden="true">
+        <path d="M4 10 H20 L28 3 H38 L46 10 H60" fill="none" stroke="currentColor" strokeWidth="2.5" opacity="0.35" />
+        <path d="M4 10 H20 L28 3 H38 L46 10 H60" pathLength={100} fill="none" stroke="#f0611f" strokeWidth="2.5" className="loading-pulse" />
+        <circle cx="4" cy="10" r="3" fill="currentColor" />
+        <circle cx="60" cy="10" r="3" fill="currentColor" />
+      </svg>
+      Carregando...
+    </p>
+  );
 }
 
 export const formatDate = (iso: string) =>

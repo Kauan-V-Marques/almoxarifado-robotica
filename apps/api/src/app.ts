@@ -41,7 +41,7 @@ export async function buildApp(db: Database, env: Env, services: Services = {}) 
 
   // Liveness: o processo está de pé (não depende do banco, para o orquestrador não
   // reiniciar a API só porque o PostgreSQL está fora por alguns segundos).
-  app.get('/api/health', async () => ({ status: 'ok' }));
+  app.get('/api/health', async () => ({ status: 'ok', version: env.RENDER_GIT_COMMIT }));
   // Readiness: só recebe tráfego quando o banco responde.
   app.get('/api/health/ready', async (request, reply) => {
     try {
