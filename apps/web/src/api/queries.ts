@@ -24,7 +24,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { createExample } from '../projects/example';
-import { api, del, getBlob, patch, post, put, upload } from './client';
+import { api, ApiRequestError, del, getBlob, patch, post, put, upload } from './client';
 
 export type LoanStatus = 'open' | 'overdue' | 'returned';
 
@@ -129,7 +129,12 @@ export function useBorrow() {
 
 export function useReturnLoan() {
   const invalidate = useInvalidateInventory();
-  return useMutation({ mutationFn: (id: number) => post<Loan>(`/api/loans/${id}/return`), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: (id: number) => post<Loan>(`/api/loans/${id}/return`),
+    onSuccess: invalidate,
+    // Outra pessoa já registrou: a lista na tela está velha
+    onError: (error) => (error instanceof ApiRequestError && [404, 422].includes(error.status) ? invalidate() : undefined),
+  });
 }
 
 export function useSaveStock() {

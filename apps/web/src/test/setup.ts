@@ -4,6 +4,7 @@ import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { clearSession } from '../api/client';
+import { clearToast } from '../components/toast';
 import { resetMockData } from '../mocks/handlers';
 import { server } from '../mocks/server';
 
@@ -18,6 +19,7 @@ afterEach(() => {
   resetMockData();
   sessionStorage.clear();
   clearSession();
+  clearToast();
 });
 afterAll(() => server.close());
 

@@ -1,8 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
 const VISIBLE_MS = 3500;
+/** Um erro leva mais tempo para ler */
+const ERROR_MS = 8000;
 
-let current: { id: number; text: string } | null = null;
+type Tone = 'success' | 'error';
+
+let current: { id: number; text: string; tone: Tone } | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let nextId = 0;
 const listeners = new Set<() => void>();
@@ -12,11 +16,16 @@ function set(value: typeof current) {
   for (const listener of listeners) listener();
 }
 
-/** Aviso curto de que deu certo: some sozinho. */
-export function showToast(text: string) {
+/** Aviso curto, que some sozinho e continua à vista mesmo se o item sair da lista. */
+export function showToast(text: string, tone: Tone = 'success') {
   clearTimeout(timer);
-  set({ id: nextId++, text });
-  timer = setTimeout(() => set(null), VISIBLE_MS);
+  set({ id: nextId++, text, tone });
+  timer = setTimeout(() => set(null), tone === 'error' ? ERROR_MS : VISIBLE_MS);
+}
+
+export function clearToast() {
+  clearTimeout(timer);
+  set(null);
 }
 
 const subscribe = (listener: () => void) => {

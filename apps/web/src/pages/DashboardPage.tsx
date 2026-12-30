@@ -1,16 +1,15 @@
 import { shortagesOf } from '@almox/shared';
 
-import { useDashboard, useProjects, useReturnLoan, useStocks } from '../api/queries';
+import { useDashboard, useProjects, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
 import { Drawers } from '../components/Drawers';
-import { showToast } from '../components/toast';
+import { ReturnButton } from '../components/ReturnButton';
 import { ShortageNotice } from '../projects/ShortageNotice';
-import { Badge, Button, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
+import { Badge, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
 
 export function DashboardPage() {
   const { user, can } = useAuth();
   const { data, isLoading, error } = useDashboard();
-  const returnLoan = useReturnLoan();
   const { data: stocks = [] } = useStocks();
   const { data: projects = [] } = useProjects(can('viewProjects') || can('editProjects'));
 
@@ -57,9 +56,7 @@ export function DashboardPage() {
                       Devolver até {formatDate(loan.dueAt)} {loan.overdue && <Badge tone="red">Atrasado</Badge>}
                     </p>
                   </div>
-                  <Button variant="secondary" onClick={() => returnLoan.mutate(loan.id, { onSuccess: () => showToast('Devolução registrada') })} disabled={returnLoan.isPending}>
-                    Devolver
-                  </Button>
+                  <ReturnButton loan={loan}>Devolver</ReturnButton>
                 </li>
               ))}
             </ul>

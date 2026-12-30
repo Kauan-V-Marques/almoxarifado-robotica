@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
-import { type LoanStatus, useLoans, useReturnLoan } from '../api/queries';
+import { type LoanStatus, useLoans } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
-import { showToast } from '../components/toast';
-import { Badge, Button, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
+import { ReturnButton } from '../components/ReturnButton';
+import { Badge, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
 
 const TABS: { value: LoanStatus; label: string }[] = [
   { value: 'open', label: 'Em aberto' },
@@ -15,7 +15,6 @@ export function LoansPage() {
   const { user, can } = useAuth();
   const [status, setStatus] = useState<LoanStatus>('open');
   const { data, isLoading, error } = useLoans(status);
-  const returnLoan = useReturnLoan();
   const seesAll = can('viewAllLoans');
 
   return (
@@ -73,13 +72,7 @@ export function LoansPage() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       {!loan.returnedAt && (loan.user.id === user?.id || can('returnAnyLoan')) && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => returnLoan.mutate(loan.id, { onSuccess: () => showToast('Devolução registrada') })}
-                          disabled={returnLoan.isPending}
-                        >
-                          Registrar devolução
-                        </Button>
+                        <ReturnButton loan={loan}>Registrar devolução</ReturnButton>
                       )}
                     </td>
                   </tr>
