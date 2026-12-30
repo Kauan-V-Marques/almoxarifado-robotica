@@ -1,3 +1,4 @@
+import type { Permission } from '@almox/shared';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 
@@ -25,12 +26,32 @@ export const users = pgTable(
     // Identificador permanente da conta Google (claim "sub"); o e-mail pode mudar, ele não
     googleSub: varchar('google_sub', { length: 255 }),
     role: roleEnum('role').notNull().default('member'),
+    // Só valem para membros: o capitão pode tudo
+    permissions: text('permissions')
+      .array()
+      .$type<Permission[]>()
+      .notNull()
+      .default(sql`'{borrow,viewAllStocks}'::text[]`),
     blockedAt: timestamp('blocked_at', { withTimezone: true }),
     // Conta apagada que tem histórico: a linha fica, sem os dados pessoais, para os empréstimos não sumirem
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('users_email_unique').on(t.email), uniqueIndex('users_google_sub_unique').on(t.googleSub)],
+);
+
+/** Uma linha só: configurações da equipe */
+export const settings = pgTable(
+  'settings',
+  {
+    id: integer('id').primaryKey().default(1),
+    defaultPermissions: text('default_permissions')
+      .array()
+      .$type<Permission[]>()
+      .notNull()
+      .default(sql`'{borrow,viewAllStocks}'::text[]`),
+  },
+  (t) => [check('settings_single_row', sql`${t.id} = 1`)],
 );
 
 // Guardamos só o hash do refresh token: se o banco vazar, os tokens não servem para nada

@@ -6,7 +6,7 @@ import { server } from '../mocks/server';
 
 const session = {
   accessToken: 'token-valido',
-  user: { id: 1, name: 'Capitã Demo', email: 'capitao@almox.dev', role: 'captain' as const },
+  user: { id: 1, name: 'Capitã Demo', email: 'capitao@almox.dev', role: 'captain' as const, permissions: [] },
 };
 
 async function captureError(promise: Promise<unknown>): Promise<ApiRequestError> {

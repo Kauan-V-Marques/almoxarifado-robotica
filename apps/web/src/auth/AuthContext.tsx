@@ -1,4 +1,4 @@
-import type { User } from '@almox/shared';
+import { can, type Permission, type User } from '@almox/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
@@ -7,6 +7,8 @@ import { clearSession, post, refreshSession, type Session, setSessionListener, s
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** A API confere de novo: aqui é só para não mostrar botões que ela recusaria */
+  can: (permission: Permission) => boolean;
   /** Rotas que devolvem uma sessão: login, confirmação de e-mail e senha nova */
   signIn: (path: string, body: unknown) => Promise<void>;
   logout: () => Promise<void>;
@@ -28,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthState = {
     user,
     loading,
+    can: (permission) => can(user, permission),
     signIn: async (path, body) => {
       const session = await post<Session>(path, body);
       queryClient.clear(); // nada de quem estava logado antes neste navegador

@@ -2,7 +2,7 @@ import { DEFAULT_STOCKS } from '@almox/shared';
 
 import { hashPassword } from '../auth/password.js';
 import type { Database } from './client.js';
-import { components, emailTokens, loans, refreshTokens, stocks, users, userStocks } from './schema.js';
+import { components, emailTokens, loans, refreshTokens, settings, stocks, users, userStocks } from './schema.js';
 
 export const DEMO_PASSWORD = 'robotica123';
 
@@ -13,6 +13,7 @@ export async function seed(db: Database) {
   await db.delete(loans);
   await db.delete(refreshTokens);
   await db.delete(emailTokens);
+  await db.delete(settings);
   await db.delete(components);
   await db.delete(stocks);
   await db.delete(users);

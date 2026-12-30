@@ -8,6 +8,25 @@ z.config(pt());
 export const ROLES = ['captain', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** O que um capitão pode liberar para um membro. Capitães podem tudo; administrar contas é só deles. */
+export const PERMISSIONS = {
+  borrow: 'Pegar peças emprestadas',
+  viewAllStocks: 'Ver os estoques de todas as categorias',
+  createComponents: 'Cadastrar componentes',
+  editComponents: 'Editar componentes',
+  manageStocks: 'Criar, renomear e excluir estoques',
+  viewAllLoans: 'Ver os empréstimos de todos',
+  returnAnyLoan: 'Registrar a devolução de outras pessoas',
+} as const;
+export type Permission = keyof typeof PERMISSIONS;
+export const permissionKeys = Object.keys(PERMISSIONS) as [Permission, ...Permission[]];
+/** O que todo membro já podia fazer antes de existirem permissões */
+export const DEFAULT_PERMISSIONS: Permission[] = ['borrow', 'viewAllStocks'];
+export const permissionsSchema = z.array(z.enum(permissionKeys)).transform((list) => [...new Set(list)]);
+
+export const can = (user: { role: Role; permissions: Permission[] } | null, permission: Permission) =>
+  user !== null && (user.role === 'captain' || user.permissions.includes(permission));
+
 export const CATEGORIES = {
   sensor: 'Sensor',
   motor: 'Motor e redução',
@@ -88,9 +107,14 @@ export const DEFAULT_STOCKS = [
 export const stockSchema = z.object({ name: z.string().trim().min(2, 'Nome muito curto').max(40, 'Nome muito longo') });
 export type StockInput = z.input<typeof stockSchema>;
 
-/** O capitão muda o papel, bloqueia, desbloqueia ou define as categorias (estoques) de uma conta. */
+/** O capitão muda o papel, as permissões e as categorias (estoques) de uma conta, bloqueia ou desbloqueia. */
 export const memberUpdateSchema = z
-  .object({ role: z.enum(ROLES).optional(), blocked: z.boolean().optional(), stockIds: z.array(idSchema).max(100).optional() })
+  .object({
+    role: z.enum(ROLES).optional(),
+    blocked: z.boolean().optional(),
+    stockIds: z.array(idSchema).max(100).optional(),
+    permissions: permissionsSchema.optional(),
+  })
   .refine((data) => Object.values(data).some((value) => value !== undefined), 'Nada para alterar');
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
@@ -123,6 +147,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  permissions: Permission[];
 }
 
 /** Conta como o capitão vê na tela Membros */

@@ -148,30 +148,31 @@ type Dialog =
   | null;
 
 export function ComponentsPage() {
-  const { user } = useAuth();
+  const { can } = useAuth();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category | ''>('');
   const [stockId, setStockId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const { data, isLoading, error } = useComponents(search.trim(), category, stockId);
-  const { data: stocks = [] } = useStocks();
-  const isCaptain = user?.role === 'captain';
+  const { data: stocks = [], isSuccess: stocksLoaded } = useStocks();
   const close = () => setDialog(null);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Componentes</h1>
-        {isCaptain && (
-          <div className="flex gap-2">
+        <div className="flex gap-2">
+          {can('manageStocks') && (
             <Button variant="secondary" onClick={() => setDialog({ kind: 'stocks' })}>
               <Boxes size={16} /> Estoques
             </Button>
+          )}
+          {can('createComponents') && (
             <Button onClick={() => setDialog({ kind: 'new' })} disabled={stocks.length === 0}>
               <Plus size={16} /> Novo componente
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <FilterChips
@@ -210,7 +211,13 @@ export function ComponentsPage() {
       <Card>
         {isLoading && <Loading />}
         {error && <ErrorMessage>Não foi possível carregar os componentes.</ErrorMessage>}
-        {data && data.length === 0 && <p className="p-6 text-sm text-zinc-500">Nenhum componente encontrado.</p>}
+        {data && data.length === 0 && (
+          <p className="p-6 text-sm text-zinc-500">
+            {stocksLoaded && stocks.length === 0 && !can('viewAllStocks')
+              ? 'Você ainda não está em nenhuma categoria. Peça a um capitão para incluir você.'
+              : 'Nenhum componente encontrado.'}
+          </p>
+        )}
         {data && data.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -242,14 +249,16 @@ export function ComponentsPage() {
                     <td className="px-4 py-3 text-right tabular-nums">{item.onLoan}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
-                        <Button
-                          variant="secondary"
-                          disabled={item.available === 0}
-                          onClick={() => setDialog({ kind: 'borrow', item })}
-                        >
-                          Pegar emprestado
-                        </Button>
-                        {isCaptain && (
+                        {can('borrow') && (
+                          <Button
+                            variant="secondary"
+                            disabled={item.available === 0}
+                            onClick={() => setDialog({ kind: 'borrow', item })}
+                          >
+                            Pegar emprestado
+                          </Button>
+                        )}
+                        {can('editComponents') && (
                           <Button
                             variant="ghost"
                             aria-label={`Editar ${item.name}`}

@@ -41,6 +41,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 
 - **Several stockrooms:** Eletrônica, Seguidor de linha, Combate, Hockey, Sumô, Sumô Jr and Gestão come ready; captains create, rename and delete others, and the same part can exist in more than one
 - **Team by category:** people belong to one or more of the same categories as the stockrooms, and the captain filters the team by them
+- **Permissions:** captains choose, per member and for new accounts, who can borrow, register or edit components, manage stockrooms, see everyone's loans or return them, and whether a member sees every stockroom or only the ones of their categories
 - **Two roles:**
   - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
   - a **member** borrows and returns only their own items
@@ -62,7 +63,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 | E-mail abuse | Per-IP limit plus at most 5 messages per hour to the same address |
 | Refresh | **Rotation:** each refresh token works once and only its SHA-256 hash is stored; logout revokes it |
 | Brute force | Per-IP login rate limit (`X-Forwarded-For` is honoured only with `TRUST_PROXY=true`), and the same message for unknown e-mail and wrong password |
-| Accounts | Role and block are read from the database on every request, so a change takes effect immediately, not when the 15-minute token expires; nobody can change their own account or the main captain's (`CAPTAIN_EMAIL`); deleting an account with loan history erases its personal data and keeps the loans |
+| Accounts | Role, permissions and block are read from the database on every request, so a change takes effect immediately, not when the 15-minute token expires; nobody can change their own account or the main captain's (`CAPTAIN_EMAIL`); deleting an account with loan history erases its personal data and keeps the loans |
 | Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
 | Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`) and only then, in a second statement, adds up what is on loan: two requests for the last unit never both succeed |
 | Search | `%` and `_` are escaped, so searching for them is literal instead of matching everything |
@@ -105,7 +106,7 @@ flowchart LR
 
 ### API
 
-All routes except auth and health require `Authorization: Bearer <access token>`.
+All routes except auth and health require `Authorization: Bearer <access token>`. Names in code style in the *Who* column are permissions a captain can grant; captains have all of them.
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
@@ -116,16 +117,17 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `GET` | `/api/auth/config` | anyone | which sign-in options are on |
 | `GET` | `/api/auth/me` | signed in | current user |
 | `GET` | `/api/stocks` | signed in | stockrooms and how many components each one has |
-| `POST` `PUT` `DELETE` | `/api/stocks[/:id]` | captain | only an empty stockroom can be deleted |
+| `POST` `PUT` `DELETE` | `/api/stocks[/:id]` | `manageStocks` | only an empty stockroom can be deleted |
 | `GET` | `/api/components?search=&category=&stockId=` | signed in | available and on-loan quantities computed in SQL |
-| `POST` `PUT` `DELETE` | `/api/components[/:id]` | captain | quantity cannot drop below what is on loan; components with loan history cannot be deleted |
-| `GET` | `/api/loans?status=open\|returned\|overdue&mine=` | signed in | members only see their own |
-| `GET` | `/api/loans/:id` | owner or captain | `403` for other members, `404` if missing |
-| `POST` | `/api/loans` | signed in | `422` when asking for more than is available |
-| `POST` | `/api/loans/:id/return` | owner or captain | `422` if already returned |
+| `POST` `PUT` `DELETE` | `/api/components[/:id]` | `createComponents` · `editComponents` · captain | quantity cannot drop below what is on loan; components with loan history cannot be deleted |
+| `GET` | `/api/loans?status=open\|returned\|overdue&mine=` | signed in | only your own without `viewAllLoans` |
+| `GET` | `/api/loans/:id` | owner or `viewAllLoans` | `403` for other members, `404` if missing |
+| `POST` | `/api/loans` | `borrow` | `422` when asking for more than is available |
+| `POST` | `/api/loans/:id/return` | owner or `returnAnyLoan` | `422` if already returned |
 | `GET` | `/api/dashboard` | signed in | |
 | `GET` `POST` | `/api/members` | captain | accounts with role, block and open loans |
-| `PATCH` `DELETE` | `/api/members/:id` | captain | change role, block or unblock, set categories; an account with open loans cannot be deleted |
+| `GET` `PUT` | `/api/members/default-permissions` | captain | what new accounts start with |
+| `PATCH` `DELETE` | `/api/members/:id` | captain | change role, permissions or categories, block or unblock; an account with open loans cannot be deleted |
 | `GET` | `/api/health` | anyone | liveness: the process is up |
 | `GET` | `/api/health/ready` | anyone | readiness: `503` while the database is unreachable |
 
@@ -210,9 +212,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-150 tests in total; every API test file creates and drops its own database.
+161 tests in total; every API test file creates and drops its own database.
 
-**API (96 tests, real PostgreSQL):**
+**API (102 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -221,6 +223,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - available-stock math, borrowing more than available, returns by someone else
 - overdue loans, member registration
 - stockrooms: permissions, duplicate names, deleting one that is in use, filtering
+- permissions: each one unlocks only its own action, and hidden stockrooms stay hidden in lists, loans, edits and the dashboard
 - accounts: promoting, blocking and deleting take effect on tokens already issued; two captains demoting each other
 - the stockroom migration on a database that already has parts and users
 - **two concurrent loans for the last unit:** only one succeeds
@@ -230,7 +233,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (35 tests, MSW mocking the API):**
+**Front-end (40 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
@@ -278,7 +281,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Os mesmos schemas Zod validam os formulários e a API
 - Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
-- 150 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 161 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

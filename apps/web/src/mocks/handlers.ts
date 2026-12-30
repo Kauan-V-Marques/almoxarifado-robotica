@@ -2,7 +2,9 @@
 // Segue as mesmas regras da API real; os dados ficam na memória e voltam ao inicial ao recarregar.
 import {
   componentSchema,
+  can,
   type ComponentItem,
+  DEFAULT_PERMISSIONS,
   DEFAULT_STOCKS,
   type Loan,
   loanSchema,
@@ -10,6 +12,8 @@ import {
   type Member,
   memberUpdateSchema,
   newMemberSchema,
+  type Permission,
+  permissionsSchema,
   type Role,
   stockSchema,
   type User,
@@ -37,14 +41,16 @@ let users: (User & { password: string; blocked?: boolean; stockIds?: number[] })
 let stocks: { id: number; name: string }[] = [];
 let components: StoredComponent[] = [];
 let loans: StoredLoan[] = [];
+let newAccountPermissions: Permission[] = [];
 let nextId = 100;
 
 export function resetMockData() {
   const now = Date.now();
+  newAccountPermissions = [...DEFAULT_PERMISSIONS];
   users = [
-    { id: 1, name: 'Capitã Demo', email: 'capitao@almox.dev', role: 'captain', password: PASSWORD },
-    { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', password: PASSWORD, stockIds: [1, 2] },
-    { id: 3, name: 'Bruno Lima', email: 'bruno@almox.dev', role: 'member', password: PASSWORD, stockIds: [5] },
+    { id: 1, name: 'Capitã Demo', email: 'capitao@almox.dev', role: 'captain', password: PASSWORD, permissions: [] },
+    { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', password: PASSWORD, permissions: [...DEFAULT_PERMISSIONS], stockIds: [1, 2] },
+    { id: 3, name: 'Bruno Lima', email: 'bruno@almox.dev', role: 'member', password: PASSWORD, permissions: [...DEFAULT_PERMISSIONS], stockIds: [5] },
   ];
   stocks = DEFAULT_STOCKS.map((name, index) => ({ id: index + 1, name }));
   components = [
@@ -103,10 +109,10 @@ function validationError(e: ZodError) {
 }
 
 /** Token falso "demo.<id>.<role>" — o suficiente para simular a autenticação */
-function currentUser(request: Request): { id: number; role: Role } | null {
+function currentUser(request: Request): { id: number; role: Role; permissions: Permission[] } | null {
   const token = request.headers.get('Authorization')?.replace('Bearer ', '');
   const user = users.find((u) => String(u.id) === token?.split('.')[1]);
-  return user && !user.blocked ? { id: user.id, role: user.role } : null;
+  return user && !user.blocked ? { id: user.id, role: user.role, permissions: user.permissions } : null;
 }
 
 const toStock = (s: { id: number; name: string }) => ({
@@ -129,12 +135,26 @@ function denyUnlessCaptain(request: Request) {
   return user.role === 'captain' ? null : error(403, 'Você não tem permissão para isso.');
 }
 
+function denyUnless(request: Request, permission: Permission) {
+  const user = currentUser(request);
+  if (!user) return error(401, 'Sessão expirada.');
+  return can(user, permission) ? null : error(403, 'Você não tem permissão para isso.');
+}
+
+/** Estoques que a pessoa pode ver (as mesmas regras da API) */
+function visibleStocks(request: Request) {
+  const user = currentUser(request);
+  if (can(user, 'viewAllStocks') || can(user, 'manageStocks')) return stocks;
+  return stocks.filter((s) => users.find((u) => u.id === user?.id)?.stockIds?.includes(s.id));
+}
+const isVisible = (request: Request, stockId: number) => visibleStocks(request).some((s) => s.id === stockId);
+
 function session(user: User) {
   sessionStorage.setItem(SESSION_KEY, String(user.id));
   return { accessToken: `demo.${user.id}.${user.role}`, user: publicUser(user) };
 }
 
-const publicUser = ({ id, name, email, role }: User): User => ({ id, name, email, role });
+const publicUser = ({ id, name, email, role, permissions }: User): User => ({ id, name, email, role, permissions });
 
 async function body(request: Request): Promise<unknown> {
   return request.json().catch(() => ({}));
@@ -175,6 +195,7 @@ export const handlers = [
     const stockId = Number(url.searchParams.get('stockId'));
     return HttpResponse.json(
       components
+        .filter((c) => isVisible(request, c.stockId))
         .filter((c) => !search || c.name.toLowerCase().includes(search) || c.sku.toLowerCase().includes(search))
         .filter((c) => !category || c.category === category)
         .filter((c) => !stockId || c.stockId === stockId)
@@ -184,11 +205,11 @@ export const handlers = [
   }),
 
   http.post('*/api/components', async ({ request }) => {
-    const user = currentUser(request);
-    if (!user) return error(401, 'Sessão expirada.');
-    if (user.role !== 'captain') return error(403, 'Você não tem permissão para isso.');
+    const denied = denyUnless(request, 'createComponents');
+    if (denied) return denied;
     const parsed = componentSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
+    if (!isVisible(request, parsed.data.stockId)) return error(404, 'Estoque não encontrado.');
     if (components.some((c) => c.sku === parsed.data.sku && c.stockId === parsed.data.stockId)) return error(409, 'Já existe um registro com esses dados.');
     const created = { id: nextId++, ...parsed.data };
     components.push(created);
@@ -196,13 +217,13 @@ export const handlers = [
   }),
 
   http.put('*/api/components/:id', async ({ request, params }) => {
-    const user = currentUser(request);
-    if (!user) return error(401, 'Sessão expirada.');
-    if (user.role !== 'captain') return error(403, 'Você não tem permissão para isso.');
+    const denied = denyUnless(request, 'editComponents');
+    if (denied) return denied;
     const parsed = componentSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
     const index = components.findIndex((c) => c.id === Number(params.id));
-    if (index < 0) return error(404, 'Componente não encontrado.');
+    if (index < 0 || !isVisible(request, components[index]!.stockId)) return error(404, 'Componente não encontrado.');
+    if (!isVisible(request, parsed.data.stockId)) return error(404, 'Estoque não encontrado.');
     const out = onLoan(Number(params.id));
     if (parsed.data.quantity < out) {
       return error(422, `Há ${out} unidade(s) emprestada(s); a quantidade não pode ficar abaixo disso.`);
@@ -218,7 +239,7 @@ export const handlers = [
     const now = Date.now();
     return HttpResponse.json(
       loans
-        .filter((l) => user.role === 'captain' || l.userId === user.id)
+        .filter((l) => can(user, 'viewAllLoans') || l.userId === user.id)
         .filter((l) =>
           status === 'open'
             ? l.returnedAt === null
@@ -236,10 +257,11 @@ export const handlers = [
   http.post('*/api/loans', async ({ request }) => {
     const user = currentUser(request);
     if (!user) return error(401, 'Sessão expirada.');
+    if (!can(user, 'borrow')) return error(403, 'Você não tem permissão para isso.');
     const parsed = loanSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
     const component = components.find((c) => c.id === parsed.data.componentId);
-    if (!component) return error(404, 'Componente não encontrado.');
+    if (!component || !isVisible(request, component.stockId)) return error(404, 'Componente não encontrado.');
     const available = component.quantity - onLoan(component.id);
     if (parsed.data.quantity > available) {
       return error(422, `Só há ${available} unidade(s) de ${component.name} disponível(is).`);
@@ -263,7 +285,7 @@ export const handlers = [
     if (!user) return error(401, 'Sessão expirada.');
     const loan = loans.find((l) => l.id === Number(params.id));
     if (!loan) return error(404, 'Empréstimo não encontrado.');
-    if (user.role !== 'captain' && loan.userId !== user.id) return error(403, 'Você não tem permissão para isso.');
+    if (!can(user, 'returnAnyLoan') && loan.userId !== user.id) return error(403, 'Você não tem permissão para isso.');
     if (loan.returnedAt !== null) return error(422, 'Este empréstimo já foi devolvido.');
     loan.returnedAt = Date.now();
     return HttpResponse.json(toLoan(loan));
@@ -272,14 +294,14 @@ export const handlers = [
   http.get('*/api/dashboard', ({ request }) => {
     const user = currentUser(request);
     if (!user) return error(401, 'Sessão expirada.');
-    const all = components.map(toComponent);
+    const all = components.filter((c) => isVisible(request, c.stockId)).map(toComponent);
     const open = loans.filter((l) => l.returnedAt === null).map(toLoan);
     return HttpResponse.json({
       components: all.length,
       itemsInStock: all.reduce((sum, c) => sum + c.available, 0),
       lowStock: all.filter((c) => c.lowStock),
       openLoans: open.length,
-      overdueLoans: user.role === 'captain' ? open.filter((l) => l.overdue) : [],
+      overdueLoans: can(user, 'viewAllLoans') ? open.filter((l) => l.overdue) : [],
       myLoans: open.filter((l) => l.user.id === user.id),
     });
   }),
@@ -298,9 +320,23 @@ export const handlers = [
     const parsed = newMemberSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
     if (users.some((u) => u.email === parsed.data.email)) return error(409, 'Já existe um registro com esses dados.');
-    const created = { id: nextId++, ...parsed.data };
+    const created = { id: nextId++, ...parsed.data, permissions: newAccountPermissions };
     users.push(created);
     return HttpResponse.json(toMember(created), { status: 201 });
+  }),
+
+  http.get('*/api/members/default-permissions', ({ request }) =>
+    denyUnlessCaptain(request) ?? HttpResponse.json({ permissions: newAccountPermissions }),
+  ),
+
+  http.put('*/api/members/default-permissions', async ({ request }) => {
+    const denied = denyUnlessCaptain(request);
+    if (denied) return denied;
+    const { permissions } = (await body(request)) as { permissions: unknown };
+    const parsed = permissionsSchema.safeParse(permissions);
+    if (!parsed.success) return validationError(parsed.error);
+    newAccountPermissions = parsed.data;
+    return HttpResponse.json({ permissions: newAccountPermissions });
   }),
 
   http.patch('*/api/members/:id', async ({ request, params }) => {
@@ -336,11 +372,11 @@ export const handlers = [
 
   http.get('*/api/stocks', ({ request }) => {
     if (!currentUser(request)) return error(401, 'Sessão expirada.');
-    return HttpResponse.json(stocks.map(toStock).sort((a, b) => a.name.localeCompare(b.name)));
+    return HttpResponse.json(visibleStocks(request).map(toStock).sort((a, b) => a.name.localeCompare(b.name)));
   }),
 
   http.post('*/api/stocks', async ({ request }) => {
-    const denied = denyUnlessCaptain(request);
+    const denied = denyUnless(request, 'manageStocks');
     if (denied) return denied;
     const parsed = stockSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
@@ -351,7 +387,7 @@ export const handlers = [
   }),
 
   http.put('*/api/stocks/:id', async ({ request, params }) => {
-    const denied = denyUnlessCaptain(request);
+    const denied = denyUnless(request, 'manageStocks');
     if (denied) return denied;
     const parsed = stockSchema.safeParse(await body(request));
     if (!parsed.success) return validationError(parsed.error);
@@ -363,7 +399,7 @@ export const handlers = [
   }),
 
   http.delete('*/api/stocks/:id', ({ request, params }) => {
-    const denied = denyUnlessCaptain(request);
+    const denied = denyUnless(request, 'manageStocks');
     if (denied) return denied;
     const stock = stocks.find((s) => s.id === Number(params.id));
     if (!stock) return error(404, 'Estoque não encontrado.');

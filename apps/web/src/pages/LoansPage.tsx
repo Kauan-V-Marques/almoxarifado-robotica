@@ -11,15 +11,15 @@ const TABS: { value: LoanStatus; label: string }[] = [
 ];
 
 export function LoansPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [status, setStatus] = useState<LoanStatus>('open');
   const { data, isLoading, error } = useLoans(status);
   const returnLoan = useReturnLoan();
-  const isCaptain = user?.role === 'captain';
+  const seesAll = can('viewAllLoans');
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{isCaptain ? 'Empréstimos da equipe' : 'Meus empréstimos'}</h1>
+      <h1 className="text-2xl font-bold">{seesAll ? 'Empréstimos da equipe' : 'Meus empréstimos'}</h1>
 
       <div role="tablist" aria-label="Situação" className="flex gap-2">
         {TABS.map((tab) => (
@@ -49,7 +49,7 @@ export function LoansPage() {
               <thead className="bg-zinc-50 text-xs text-zinc-500 uppercase dark:bg-zinc-800/50">
                 <tr>
                   <th className="px-4 py-2">Componente</th>
-                  {isCaptain && <th className="px-4 py-2">Membro</th>}
+                  {seesAll && <th className="px-4 py-2">Membro</th>}
                   <th className="px-4 py-2">Finalidade</th>
                   <th className="px-4 py-2">Retirada</th>
                   <th className="px-4 py-2">Prazo</th>
@@ -63,7 +63,7 @@ export function LoansPage() {
                       {loan.quantity}× {loan.component.name}
                       <p className="text-xs font-normal text-zinc-500">{loan.component.stockName}</p>
                     </td>
-                    {isCaptain && <td className="px-4 py-3">{loan.user.name}</td>}
+                    {seesAll && <td className="px-4 py-3">{loan.user.name}</td>}
                     <td className="px-4 py-3">{loan.purpose}</td>
                     <td className="px-4 py-3">{formatDate(loan.borrowedAt)}</td>
                     <td className="px-4 py-3">
@@ -71,7 +71,7 @@ export function LoansPage() {
                       {loan.returnedAt && <Badge tone="green">Devolvido {formatDate(loan.returnedAt)}</Badge>}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {!loan.returnedAt && (
+                      {!loan.returnedAt && (loan.user.id === user?.id || can('returnAnyLoan')) && (
                         <Button
                           variant="secondary"
                           onClick={() => returnLoan.mutate(loan.id)}

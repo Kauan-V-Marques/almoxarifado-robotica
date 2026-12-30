@@ -18,7 +18,7 @@ function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: n
 }
 
 export function DashboardPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { data, isLoading, error } = useDashboard();
   const returnLoan = useReturnLoan();
 
@@ -80,7 +80,7 @@ export function DashboardPage() {
           )}
         </Card>
 
-        {user?.role === 'captain' && (
+        {can('viewAllLoans') && (
           <Card title="Empréstimos atrasados">
             {data.overdueLoans.length === 0 ? (
               <p className="p-4 text-sm text-zinc-500">Nenhum atraso.</p>

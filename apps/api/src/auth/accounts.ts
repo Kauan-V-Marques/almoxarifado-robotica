@@ -5,6 +5,7 @@ import type { Database } from '../db/client.js';
 import { emailTokens, refreshTokens, users } from '../db/schema.js';
 import { conflict, HttpError } from '../errors.js';
 import type { Mailer } from '../mail.js';
+import { defaultPermissions } from '../permissions.js';
 import type { GoogleProfile } from './google.js';
 import { hashPassword, newToken, sha256 } from './password.js';
 
@@ -104,6 +105,7 @@ export function accounts(db: Database, options: { appUrl: string; captainEmail?:
             email: pending.email,
             passwordHash: pending.passwordHash,
             role: roleFor(pending.email),
+            permissions: await defaultPermissions(tx),
           })
           .onConflictDoNothing()
           .returning();
@@ -182,6 +184,7 @@ export function accounts(db: Database, options: { appUrl: string; captainEmail?:
           email: profile.email,
           googleSub: profile.sub,
           role: roleFor(profile.email),
+          permissions: await defaultPermissions(db),
         })
         .onConflictDoNothing()
         .returning();

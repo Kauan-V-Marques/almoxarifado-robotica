@@ -47,7 +47,13 @@ export function authRoutes(db: Database, options: AuthOptions) {
   const dummyHash = hashPassword('senha de ninguém');
 
   return async (app: FastifyInstance) => {
-    const toUser = (u: typeof users.$inferSelect): User => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+    const toUser = ({ id, name, email, role, permissions }: typeof users.$inferSelect): User => ({
+      id,
+      name,
+      email,
+      role,
+      permissions,
+    });
 
     async function startSession(reply: FastifyReply, user: typeof users.$inferSelect) {
       if (user.blockedAt) throw blocked();

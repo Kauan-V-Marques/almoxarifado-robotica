@@ -1,4 +1,4 @@
-import type { Role } from '@almox/shared';
+import { can, type Permission, type Role } from '@almox/shared';
 import fastifyJwt from '@fastify/jwt';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -17,7 +17,8 @@ export interface TokenPayload {
 declare module '@fastify/jwt' {
   interface FastifyJWT {
     payload: TokenPayload;
-    user: TokenPayload;
+    // As permissões não vão no token: são lidas do banco a cada requisição
+    user: TokenPayload & { permissions: Permission[] };
   }
 }
 
@@ -25,6 +26,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
     requireCaptain: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    requirePermission: (permission: Permission) => (request: FastifyRequest) => Promise<void>;
   }
 }
 
@@ -41,16 +43,21 @@ export const authPlugin = fp(async (app: FastifyInstance, options: { secret: str
     } catch {
       return expired();
     }
-    // O token vale 15 minutos, mas bloquear, apagar ou trocar o papel de alguém vale na hora
+    // O token vale 15 minutos, mas bloquear, apagar ou trocar o papel ou as permissões de alguém vale na hora
     const [user] = await options.db
-      .select({ role: users.role, blockedAt: users.blockedAt, deletedAt: users.deletedAt })
+      .select({ role: users.role, permissions: users.permissions, blockedAt: users.blockedAt, deletedAt: users.deletedAt })
       .from(users)
       .where(eq(users.id, Number(request.user.sub)));
     if (!user || user.blockedAt || user.deletedAt) return expired();
     request.user.role = user.role;
+    request.user.permissions = user.permissions;
   });
 
   app.decorate('requireCaptain', async (request: FastifyRequest) => {
     if (request.user.role !== 'captain') throw forbidden();
+  });
+
+  app.decorate('requirePermission', (permission: Permission) => async (request: FastifyRequest) => {
+    if (!can(request.user, permission)) throw forbidden();
   });
 });

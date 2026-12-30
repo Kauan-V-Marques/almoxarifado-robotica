@@ -47,6 +47,10 @@ it('a migration dos estoques preserva as peças e as contas que já existiam', a
   expect(rows).toEqual([{ sku: 'ESP-32', name: 'Eletrônica' }]);
   expect((await client.query('SELECT role, blocked_at FROM users')).rows).toEqual([{ role: 'captain', blocked_at: null }]);
   expect((await client.query('SELECT name FROM stocks')).rowCount).toBe(7);
+
+  await run('0003_membros_por_categoria.sql');
+  await run('0004_permissoes.sql');
+  expect((await client.query('SELECT permissions FROM users')).rows).toEqual([{ permissions: ['borrow', 'viewAllStocks'] }]);
 });
 
 it('atrás do Ingress, o limite de login vale por cliente (X-Forwarded-For)', async () => {

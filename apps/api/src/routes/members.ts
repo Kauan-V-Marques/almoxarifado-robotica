@@ -1,4 +1,4 @@
-import { idSchema, type Member, memberUpdateSchema, newMemberSchema } from '@almox/shared';
+import { idSchema, type Member, memberUpdateSchema, newMemberSchema, permissionsSchema } from '@almox/shared';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -7,6 +7,7 @@ import { hashPassword } from '../auth/password.js';
 import type { Database } from '../db/client.js';
 import { emailTokens, loans, refreshTokens, stocks, users, userStocks } from '../db/schema.js';
 import { businessRule, forbidden, notFound } from '../errors.js';
+import { defaultPermissions, saveDefaultPermissions } from '../permissions.js';
 
 const idParam = z.object({ id: idSchema });
 
@@ -21,6 +22,7 @@ export function memberRoutes(db: Database, captainEmail?: string) {
         name: users.name,
         email: users.email,
         role: users.role,
+        permissions: users.permissions,
         blockedAt: users.blockedAt,
         openLoans: sql<number>`count(${loans.id})::int`,
       })
@@ -86,11 +88,25 @@ export function memberRoutes(db: Database, captainEmail?: string) {
 
     app.get('/', async () => list());
 
+    app.get('/default-permissions', async () => ({ permissions: await defaultPermissions(db) }));
+
+    app.put('/default-permissions', async (request) => {
+      const { permissions } = z.object({ permissions: permissionsSchema }).parse(request.body);
+      await saveDefaultPermissions(db, permissions);
+      return { permissions };
+    });
+
     app.post('/', async (request, reply) => {
       const data = newMemberSchema.parse(request.body);
       const [created] = await db
         .insert(users)
-        .values({ name: data.name, email: data.email, role: data.role, passwordHash: await hashPassword(data.password) })
+        .values({
+          name: data.name,
+          email: data.email,
+          role: data.role,
+          passwordHash: await hashPassword(data.password),
+          permissions: await defaultPermissions(db),
+        })
         .returning({ id: users.id });
       const [member] = await list(created!.id);
       return reply.status(201).send(member);
@@ -98,15 +114,15 @@ export function memberRoutes(db: Database, captainEmail?: string) {
 
     app.patch('/:id', async (request) => {
       const { id } = idParam.parse(request.params);
-      const { role, blocked, stockIds } = memberUpdateSchema.parse(request.body);
+      const { role, blocked, stockIds, permissions } = memberUpdateSchema.parse(request.body);
       if (stockIds) await setStocks(id, stockIds);
-      if (role === undefined && blocked === undefined) return (await list(id))[0];
+      if (role === undefined && blocked === undefined && permissions === undefined) return (await list(id))[0];
 
       await db.transaction(async (tx) => {
         await lockTarget(tx, id, Number(request.user.sub));
         await tx
           .update(users)
-          .set({ role, blockedAt: blocked === undefined ? undefined : blocked ? new Date() : null })
+          .set({ role, permissions, blockedAt: blocked === undefined ? undefined : blocked ? new Date() : null })
           .where(eq(users.id, id));
         if (blocked) await tx.delete(refreshTokens).where(eq(refreshTokens.userId, id));
       });

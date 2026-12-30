@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, LayoutDashboard, LogOut, Users, Wrench } from 'lucide-react';
+import { Boxes, ClipboardList, LayoutDashboard, LogOut, ShieldCheck, Users, Wrench } from 'lucide-react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router';
 
 import { useAuth } from '../auth/AuthContext';
@@ -49,9 +49,14 @@ export function Layout() {
               <ClipboardList size={16} /> Empréstimos
             </NavLink>
             {isCaptain && (
-              <NavLink to="/membros" className={link}>
-                <Users size={16} /> Membros
-              </NavLink>
+              <>
+                <NavLink to="/membros" className={link}>
+                  <Users size={16} /> Membros
+                </NavLink>
+                <NavLink to="/permissoes" className={link}>
+                  <ShieldCheck size={16} /> Permissões
+                </NavLink>
+              </>
             )}
           </nav>
           <div className="flex items-center gap-3 text-sm">

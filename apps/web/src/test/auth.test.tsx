@@ -63,7 +63,7 @@ describe('cliente HTTP', () => {
     sessionStorage.setItem('almox-demo-session', '2');
     startSession({
       accessToken: 'token-expirado',
-      user: { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member' },
+      user: { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', permissions: [] },
     });
     let calls = 0;
     server.use(

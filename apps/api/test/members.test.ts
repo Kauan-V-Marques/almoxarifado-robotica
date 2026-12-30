@@ -42,6 +42,7 @@ describe('contas da equipe', () => {
       owner: false,
       blocked: false,
       openLoans: 1,
+      permissions: ['borrow', 'viewAllStocks'],
       stocks: [
         { id: await ctx.stockId('Eletrônica'), name: 'Eletrônica' },
         { id: await ctx.stockId('Seguidor de linha'), name: 'Seguidor de linha' },

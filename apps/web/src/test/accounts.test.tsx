@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { server } from '../mocks/server';
 import { renderApp } from './render';
 
-const session = { accessToken: 'demo.2.member', user: { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member' } };
+const session = { accessToken: 'demo.2.member', user: { id: 2, name: 'Ana Souza', email: 'ana@almox.dev', role: 'member', permissions: [] } };
 let requests: Record<string, unknown> = {};
 
 const accept = (path: string, respond: () => Response) =>

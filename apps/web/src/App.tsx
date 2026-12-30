@@ -12,6 +12,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoansPage } from './pages/LoansPage';
 import { LoginPage } from './pages/LoginPage';
 import { MembersPage } from './pages/MembersPage';
+import { PermissionsPage } from './pages/PermissionsPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
@@ -30,7 +31,13 @@ export const routes = [
           { index: true, element: <DashboardPage /> },
           { path: 'componentes', element: <ComponentsPage /> },
           { path: 'emprestimos', element: <LoansPage /> },
-          { element: <RequireCaptain />, children: [{ path: 'membros', element: <MembersPage /> }] },
+          {
+            element: <RequireCaptain />,
+            children: [
+              { path: 'membros', element: <MembersPage /> },
+              { path: 'permissoes', element: <PermissionsPage /> },
+            ],
+          },
         ],
       },
     ],

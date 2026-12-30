@@ -9,6 +9,7 @@ import type {
   Member,
   MemberUpdate,
   NewMemberInput,
+  Permission,
   Stock,
   StockInput,
 } from '@almox/shared';
@@ -25,6 +26,7 @@ export const keys = {
   loans: (status: LoanStatus) => ['loans', status] as const,
   dashboard: ['dashboard'] as const,
   members: ['members'] as const,
+  defaultPermissions: ['default-permissions'] as const,
   authConfig: ['auth-config'] as const,
 };
 
@@ -98,6 +100,36 @@ export function useUpdateMember() {
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: MemberUpdate }) => patch<Member>(`/api/members/${id}`, data),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.members }),
+  });
+}
+
+export const useDefaultPermissions = () =>
+  useQuery({
+    queryKey: keys.defaultPermissions,
+    queryFn: () => api<{ permissions: Permission[] }>('/api/members/default-permissions'),
+  });
+
+/** Salva ao clicar: a tela muda na hora e volta atrás se a API recusar. `id` null = contas novas. */
+export function useSavePermissions() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, permissions }: { id: number | null; permissions: Permission[] }) =>
+      id === null
+        ? put('/api/members/default-permissions', { permissions })
+        : patch(`/api/members/${id}`, { permissions } satisfies MemberUpdate),
+    // Em fila: dois cliques seguidos chegam à API na ordem em que foram dados
+    scope: { id: 'permissions' },
+    onMutate: async ({ id, permissions }) => {
+      await Promise.all([keys.members, keys.defaultPermissions].map((queryKey) => client.cancelQueries({ queryKey })));
+      if (id === null) client.setQueryData(keys.defaultPermissions, { permissions });
+      else {
+        client.setQueryData<Member[]>(keys.members, (members) =>
+          members?.map((member) => (member.id === id ? { ...member, permissions } : member)),
+        );
+      }
+    },
+    onError: () =>
+      Promise.all([keys.members, keys.defaultPermissions].map((queryKey) => client.invalidateQueries({ queryKey }))),
   });
 }
 

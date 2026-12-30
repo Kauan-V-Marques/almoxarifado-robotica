@@ -1,4 +1,5 @@
 import {
+  can,
   CATEGORIES,
   type Category,
   type ComponentItem,
@@ -7,13 +8,14 @@ import {
   type Loan,
   loanSchema,
 } from '@almox/shared';
-import { and, asc, desc, eq, getTableColumns, ilike, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import type { Database } from '../db/client.js';
 import { components, loans, stocks, users } from '../db/schema.js';
 import { businessRule, forbidden, notFound } from '../errors.js';
+import { visibleStocks } from './visible-stocks.js';
 
 const idParam = z.object({ id: idSchema });
 
@@ -55,8 +57,17 @@ export function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-export async function listComponents(db: Database, filter: { search?: string; category?: Category; stockId?: number } = {}) {
+interface ComponentFilter {
+  search?: string;
+  category?: Category;
+  stockId?: number;
+  /** Estoques que a pessoa pode ver; undefined = todos */
+  visible?: number[];
+}
+
+export async function listComponents(db: Database, filter: ComponentFilter = {}) {
   const conditions: SQL[] = [];
+  if (filter.visible) conditions.push(inArray(components.stockId, filter.visible));
   if (filter.search) {
     const term = `%${escapeLike(filter.search)}%`;
     conditions.push(or(ilike(components.name, term), ilike(components.sku, term))!);
@@ -77,14 +88,16 @@ export async function listComponents(db: Database, filter: { search?: string; ca
  * Trava o componente e só depois soma os empréstimos, em dois comandos: num só, quem esperou
  * pela trava ainda veria a soma de antes, e dois pedidos levariam a mesma última unidade.
  */
-async function lockComponent(tx: Pick<Database, 'select'>, id: number) {
+async function lockComponent(tx: Pick<Database, 'select'>, id: number, visible?: number[]) {
   const [component] = await tx.select().from(components).where(eq(components.id, id)).for('update');
-  if (!component) throw notFound('Componente');
+  if (!component || (visible && !visible.includes(component.stockId))) throw notFound('Componente');
   const [loaned] = await tx.select({ onLoan }).from(components).where(eq(components.id, id));
   return { ...component, onLoan: loaned!.onLoan };
 }
 
-async function findStockName(db: Database, id: number): Promise<string> {
+/** Estoque que não existe e estoque que a pessoa não pode ver dão a mesma resposta. */
+async function findStockName(db: Database, id: number, visible?: number[]): Promise<string> {
+  if (visible && !visible.includes(id)) throw notFound('Estoque');
   const [stock] = await db.select({ name: stocks.name }).from(stocks).where(eq(stocks.id, id));
   if (!stock) throw notFound('Estoque');
   return stock.name;
@@ -142,23 +155,24 @@ export function inventoryRoutes(db: Database) {
           category: z.enum(Object.keys(CATEGORIES) as [Category, ...Category[]]).optional(),
         })
         .parse(request.query);
-      return listComponents(db, query);
+      return listComponents(db, { ...query, visible: await visibleStocks(db, request.user) });
     });
 
-    app.post('/components', { onRequest: [app.requireCaptain] }, async (request, reply) => {
+    app.post('/components', { onRequest: [app.requirePermission('createComponents')] }, async (request, reply) => {
       const data = componentSchema.parse(request.body);
-      const stockName = await findStockName(db, data.stockId);
+      const stockName = await findStockName(db, data.stockId, await visibleStocks(db, request.user));
       const [created] = await db.insert(components).values(data).returning();
       return reply.status(201).send(toComponent({ ...created!, onLoan: 0, stockName }));
     });
 
-    app.put('/components/:id', { onRequest: [app.requireCaptain] }, async (request) => {
+    app.put('/components/:id', { onRequest: [app.requirePermission('editComponents')] }, async (request) => {
       const { id } = idParam.parse(request.params);
       const data = componentSchema.parse(request.body);
-      const stockName = await findStockName(db, data.stockId);
+      const visible = await visibleStocks(db, request.user);
+      const stockName = await findStockName(db, data.stockId, visible);
 
       return db.transaction(async (tx) => {
-        const current = await lockComponent(tx, id);
+        const current = await lockComponent(tx, id, visible);
         if (data.quantity < current.onLoan) {
           throw businessRule(`Há ${current.onLoan} unidade(s) emprestada(s); a quantidade não pode ficar abaixo disso.`);
         }
@@ -186,8 +200,8 @@ export function inventoryRoutes(db: Database) {
           mine: z.stringbool().optional(),
         })
         .parse(request.query);
-      // Membro só vê os próprios empréstimos; o capitão vê todos (ou só os dele com ?mine=true)
-      const onlyMine = request.user.role !== 'captain' || query.mine === true;
+      // Sem a permissão, só os próprios empréstimos; com ela, todos (ou só os seus com ?mine=true)
+      const onlyMine = !can(request.user, 'viewAllLoans') || query.mine === true;
       return listLoans(db, { status: query.status, userId: onlyMine ? Number(request.user.sub) : undefined });
     });
 
@@ -195,17 +209,18 @@ export function inventoryRoutes(db: Database) {
       const { id } = idParam.parse(request.params);
       const [loan] = await listLoans(db, { id });
       if (!loan) throw notFound('Empréstimo');
-      if (request.user.role !== 'captain' && loan.user.id !== Number(request.user.sub)) throw forbidden();
+      if (!can(request.user, 'viewAllLoans') && loan.user.id !== Number(request.user.sub)) throw forbidden();
       return loan;
     });
 
-    app.post('/loans', async (request, reply) => {
+    app.post('/loans', { onRequest: [app.requirePermission('borrow')] }, async (request, reply) => {
       const data = loanSchema.parse(request.body);
+      const visible = await visibleStocks(db, request.user);
       const userId = Number(request.user.sub);
 
       const loanId = await db.transaction(async (tx) => {
         // Trava o componente: dois pedidos ao mesmo tempo não conseguem pegar a mesma peça
-        const component = await lockComponent(tx, data.componentId);
+        const component = await lockComponent(tx, data.componentId, visible);
         const available = component.quantity - component.onLoan;
         if (data.quantity > available) {
           throw businessRule(`Só há ${available} unidade(s) de ${component.name} disponível(is).`);
@@ -233,7 +248,7 @@ export function inventoryRoutes(db: Database) {
       const { id } = idParam.parse(request.params);
       const [loan] = await db.select().from(loans).where(eq(loans.id, id));
       if (!loan) throw notFound('Empréstimo');
-      if (request.user.role !== 'captain' && loan.userId !== Number(request.user.sub)) throw forbidden();
+      if (!can(request.user, 'returnAnyLoan') && loan.userId !== Number(request.user.sub)) throw forbidden();
 
       const [updated] = await db
         .update(loans)
@@ -249,7 +264,7 @@ export function inventoryRoutes(db: Database) {
     // ---------- Painel ----------
 
     app.get('/dashboard', async (request) => {
-      const all = await listComponents(db);
+      const all = await listComponents(db, { visible: await visibleStocks(db, request.user) });
       const open = await listLoans(db, { status: 'open' });
       const userId = Number(request.user.sub);
       return {
@@ -257,7 +272,7 @@ export function inventoryRoutes(db: Database) {
         itemsInStock: all.reduce((sum, c) => sum + c.available, 0),
         lowStock: all.filter((c) => c.lowStock),
         openLoans: open.length,
-        overdueLoans: request.user.role === 'captain' ? open.filter((l) => l.overdue) : [],
+        overdueLoans: can(request.user, 'viewAllLoans') ? open.filter((l) => l.overdue) : [],
         myLoans: open.filter((l) => l.user.id === userId),
       };
     });
