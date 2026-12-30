@@ -1,54 +1,99 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type CellValue, classifyTitle, detectLayout, type Sheet, toNumber } from '../spreadsheet/columns';
 import * as files from '../spreadsheet/files';
-import { parseSheets, type Sheet } from '../spreadsheet/parse';
+import { mergeDuplicates, readDrafts, toImportRow } from '../spreadsheet/parse';
 import { renderApp } from './render';
 
-const options = { defaultStock: 'Eletrônica', stockFromSheetName: false };
-const parse = (data: Sheet['data'], over = {}) => parseSheets([{ sheet: 'Plan1', data }], { ...options, ...over });
+const STOCKS = ['Combate', 'Eletrônica', 'Sumô'];
+
+function read(data: CellValue[][]) {
+  const layout = detectLayout(data, STOCKS)!;
+  const sheets = [{ sheet: 'Plan1', data }];
+  return readDrafts(sheets, { layouts: { Plan1: layout }, defaultStock: 'Eletrônica', stockFromSheetName: false, stockNames: STOCKS });
+}
+
+describe('títulos das colunas', () => {
+  it.each([
+    ['Componhente', 'name'],
+    ['Nome do componente', 'name'],
+    ['Descrição', 'name'],
+    ['QTD.', 'quantity'],
+    ['Quantidade em estoque', 'quantity'],
+    ['Quantidae atual', 'quantity'],
+    ['Quantidade mínima', 'minQuantity'],
+    ['Estoque mínimo', 'minQuantity'],
+    ['Estoque', 'stock'],
+    ['Código do componente', 'sku'],
+    ['Tipo de peça', 'category'],
+    ['Onde está guardado', 'location'],
+    ['Preço unitário', 'ignore'],
+    ['Data da compra', 'ignore'],
+    ['Motor N20', null],
+    ['Lista de todos os itens que a equipe comprou', null],
+  ])('%s: %s', (title, expected) => {
+    expect(classifyTitle(title)).toBe(expected);
+  });
+});
 
 describe('leitura da planilha', () => {
-  it('acha o cabeçalho depois do título, com outros nomes, e ignora linhas vazias e o total', () => {
-    const { rows } = parse([
-      ['Controle de peças 2026', null, null],
-      [null, null, null],
-      ['Cód.', 'PEÇA', 'Qtde', 'Tipo', 'Gaveta', 'Mínimo'],
-      ['mot n20', 'Motor  N20', '12 un', 'Sensores', 'B2', 3],
-      [7, 'Parafuso M3', 1200, 'parafusos', null, null],
+  it('entende colunas fora de ordem, com título antes, erros de digitação e colunas que não interessam', () => {
+    const drafts = read([
+      ['Controle de peças 2026'],
+      [],
+      ['Item', 'Preço', 'Qtde', 'Gaveta', 'Componhente', 'Cód.'],
+      [1, 25.9, '12 un', 'B2', 'Motor  N20', 'mot n20'],
+      [2, 3, 1200, null, 'Parafuso M3', 7],
       [null, null, null, null, null, null],
-      [null, 'TOTAL', 1212, null, null, null],
+      [null, null, 1212, null, 'TOTAL', null],
     ]);
-    expect(rows.map((r) => r.row)).toEqual([
-      { ref: 'Linha 4', stock: 'Eletrônica', name: 'Motor N20', quantity: 12, sku: 'MOT-N20', category: 'sensor', minQuantity: 3, location: 'B2' },
-      { ref: 'Linha 5', stock: 'Eletrônica', name: 'Parafuso M3', quantity: 1200, sku: '007' },
+    expect(drafts).toEqual([
+      { ref: 'Linha 4', name: 'Motor N20', stock: 'Eletrônica', quantity: '12', sku: 'MOT-N20', category: '', minQuantity: '', location: 'B2' },
+      { ref: 'Linha 5', name: 'Parafuso M3', stock: 'Eletrônica', quantity: '1200', sku: '007', category: '', minQuantity: '', location: '' },
     ]);
+  });
+
+  it('sem cabeçalho nenhum, descobre pelo conteúdo', () => {
+    const data = [
+      [1, 'sumo', 'Roda de silicone', 'Gaveta 3', 4, 'Mecânica'],
+      [2, 'Combate', 'Bateria 4S', 'Armário 1', 6, 'Baterias'],
+      [3, 'Sumô', 'Motor N20', 'Caixa 2', 4, 'Motor'],
+    ];
+    expect(detectLayout(data, STOCKS)).toEqual({ headerIndex: -1, columns: { stock: 1, name: 2, location: 3, quantity: 4, category: 5 } });
+    expect(read(data)[1]).toMatchObject({ stock: 'Combate', name: 'Bateria 4S', quantity: '6', category: 'bateria', location: 'Armário 1' });
   });
 
   it('"Estoque" com números é a quantidade; com nomes, é o estoque', () => {
-    expect(parse([['Item', 'Estoque'], ['Roda', 4]]).rows[0]!.row).toMatchObject({ stock: 'Eletrônica', quantity: 4 });
-    expect(parse([['Item', 'Estoque', 'Qtd'], ['Roda', 'Sumô', 4]]).rows[0]!.row).toMatchObject({ stock: 'Sumô', quantity: 4 });
+    expect(read([['Item', 'Estoque'], ['Roda', 4], ['Pneu', 2]])[0]).toMatchObject({ stock: 'Eletrônica', quantity: '4' });
+    expect(read([['Item', 'Estoque', 'Qtd'], ['Roda', 'sumo', 4]])[0]).toMatchObject({ stock: 'Sumô', quantity: '4' });
   });
 
-  it('explica a linha que não dá para usar', () => {
-    const { rows } = parse([['Nome', 'Quantidade', 'Código'], ['Roda', null, null], ['Fio', 1.5, null], ['Led', 3, 'ação/código-muito-comprido-mesmo']]);
-    expect(rows.map((r) => r.error)).toEqual([
-      expect.stringContaining('Falta a quantidade'),
-      'Use um número inteiro',
-      expect.stringContaining('Use de 3 a 20'),
-    ]);
+  it('uma linha só com o nome do estoque separa as peças de baixo', () => {
+    const drafts = read([['Nome', 'Qtd'], ['SUMÔ', null], ['Roda', 4], ['Combate', null], ['Arma', 1]]);
+    expect(drafts.map((d) => [d.name, d.stock])).toEqual([['Roda', 'Sumô'], ['Arma', 'Combate']]);
   });
 
-  it('cada aba pode ser um estoque; aba sem cabeçalho é avisada', () => {
-    const sheets = [
-      { sheet: 'Sumô', data: [['Nome', 'Qtd'], ['Roda', 4]] },
-      { sheet: 'Combate', data: [['Nome', 'Qtd'], ['Arma', 1]] },
-      { sheet: 'Notas', data: [['comprar mais']] },
-      { sheet: 'Vazia', data: [] },
-    ];
-    const { rows, skippedSheets } = parseSheets(sheets, { ...options, stockFromSheetName: true });
-    expect(rows.map((r) => [r.ref, r.stock])).toEqual([['Sumô, linha 2', 'Sumô'], ['Combate, linha 2', 'Combate']]);
-    expect(skippedSheets).toEqual(['Notas']);
+  it('sem coluna de quantidade, ainda lê as peças e diz o que falta', () => {
+    const [draft] = read([['Peça', 'Local'], ['Roda', 'B1']]);
+    expect(draft).toMatchObject({ name: 'Roda', quantity: '' });
+    expect(toImportRow(draft!)).toEqual({ error: 'Falta a quantidade' });
+    expect(toImportRow({ ...draft!, quantity: '1,5' })).toEqual({ error: 'Use um número inteiro' });
+    expect(toImportRow({ ...draft!, quantity: '3' }).row).toEqual({ ref: 'Linha 2', stock: 'Eletrônica', name: 'Roda', quantity: 3, location: 'B1' });
+  });
+
+  it('planilha sem nada parecido com peça não é entendida', () => {
+    expect(detectLayout([[1, 2], [3, 5]], STOCKS)).toBeNull();
+  });
+
+  it('números escritos de vários jeitos', () => {
+    expect(['12', '12 un', '1.200', 'x3', '4 peças', '2,5', 'muitos', '', null].map(toNumber)).toEqual([12, 12, 1200, 3, 4, 2.5, null, null, null]);
+  });
+
+  it('juntar repetidas soma tudo na primeira', () => {
+    const drafts = read([['Nome', 'Qtd'], ['Roda', 4], ['Fio', 1], ['roda', 2], ['RODA', 3]]);
+    const merged = mergeDuplicates(drafts, new Map([['Linha 4', 'Linha 2'], ['Linha 5', 'Linha 2']]));
+    expect(merged.map((d) => [d.name, d.quantity])).toEqual([['Roda', '9'], ['Fio', '1']]);
   });
 });
 
@@ -67,30 +112,83 @@ describe('tela de importação', () => {
     await view.user.upload(dialog.getByLabelText(/Escolher planilha/), new File(['x'], 'pecas.xlsx'));
     return { ...view, dialog };
   }
+  const sheet = (...data: CellValue[][]): Sheet[] => [{ sheet: 'Plan1', data }];
 
-  it('mostra o que vai acontecer, importa só as linhas certas e atualiza a lista', async () => {
-    const { user, dialog } = await choose([
-      { sheet: 'Plan1', data: [['Nome', 'Qtd', 'Estoque'], ['ESP32 DevKit V1', 9, 'Eletrônica'], ['Hélice', 8, 'Drone'], ['Sem número', null, 'Drone']] },
-    ]);
+  it('diz o que falta, completa uma peça na mão e o resto de uma vez, e importa', async () => {
+    const { user, dialog } = await choose(
+      sheet(['Qtd', 'Componhente', 'Estoque'], [9, 'ESP32 DevKit V1', 'Eletrônica'], [null, 'Hélice', 'Drone'], [null, 'Escova', 'Drone'], [null, 'Trava', 'Drone']),
+    );
+    expect(await dialog.findByText('0 nova(s) · 1 para atualizar · 0 sem mudança · 3 para corrigir')).toBeInTheDocument();
+    const missing = within(dialog.getByRole('region', { name: 'Informações que faltam' }));
+    expect(missing.getAllByText(/falta em 3 peça/)[0]).toHaveTextContent('Quantidade falta em 3 peça(s)');
 
-    expect(await dialog.findByText(/1 nova\(s\) · 1 para atualizar · 0 sem mudança · 1 com/)).toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Quantidade: Linha 3'), '8');
+    await waitFor(() => expect(missing.getAllByText(/falta em 2 peça/)[0]).toHaveTextContent('Quantidade'));
+    await user.type(missing.getByLabelText('Quantidade para todas'), '1');
+    await user.click(missing.getAllByRole('button', { name: 'Preencher todas' })[0]!);
+
+    expect(await dialog.findByText('3 nova(s) · 1 para atualizar · 0 sem mudança · 0 para corrigir')).toBeInTheDocument();
     expect(dialog.getByText('Estoques que serão criados: Drone')).toBeInTheDocument();
-    expect(dialog.getByText(/Falta a quantidade/)).toBeInTheDocument();
+    // Hélice: categoria sugerida pelo nome. Escova e Trava: não dá para saber
+    expect(within(dialog.getByLabelText('Categoria: Linha 3')).getByText('Mecânica (sugerida)')).toBeInTheDocument();
+    await user.selectOptions(dialog.getByLabelText('Categoria para todas'), 'ferramenta');
+    await user.click(dialog.getAllByRole('button', { name: 'Preencher todas' })[0]!);
+    expect(await dialog.findByRole('button', { name: 'Para completar (0)' })).toBeInTheDocument();
 
-    await user.click(dialog.getByRole('button', { name: 'Importar 2 peça(s)' }));
-    expect(await dialog.findByText('Pronto: 1 peça(s) cadastrada(s) e 1 atualizada(s).')).toBeInTheDocument();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Importar 4 peça(s)' })).toBeEnabled());
+    await user.click(dialog.getByRole('button', { name: 'Importar 4 peça(s)' }));
+    expect(await dialog.findByText('Pronto: 3 peça(s) cadastrada(s) e 1 atualizada(s).')).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Fechar' }));
-    await waitFor(() => expect(screen.getByText('Hélice').closest('tr')).toHaveTextContent('Drone'));
-    expect(screen.getByRole('button', { name: 'Drone' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Hélice').closest('tr')).toHaveTextContent('Mecânica'));
+    expect(screen.getByText('Hélice').closest('tr')).toHaveTextContent('8/8');
+    expect(screen.getByText('Escova').closest('tr')).toHaveTextContent('Ferramenta');
   });
 
-  it('arquivo que não abre e planilha sem cabeçalho dão mensagens que ajudam', async () => {
-    const broken = await choose(new Error('zip'));
-    expect(await broken.dialog.findByRole('alert')).toHaveTextContent('Use uma planilha .xlsx');
+  it('a linha que está sendo completada não some da vista "Para completar"; dá para tirar uma linha', async () => {
+    const { user, dialog } = await choose(sheet(['Nome', 'Qtd'], ['Roda nova', 4], ['Pneu', null], ['Anotação', null]));
+    await user.click(await dialog.findByRole('button', { name: 'Para completar (2)' }));
+    expect(dialog.queryByLabelText('Nome: Linha 2')).not.toBeInTheDocument();
 
-    vi.spyOn(files, 'readWorkbook').mockResolvedValue([{ sheet: 'A', data: [['oi']] }]);
-    await broken.user.upload(broken.dialog.getByLabelText(/Escolher planilha/), new File(['x'], 'b.xlsx'));
-    expect(await broken.dialog.findByText(/precisa de um cabeçalho/)).toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Quantidade: Linha 3'), '12');
+    await user.click(dialog.getByRole('button', { name: 'Tirar da importação: Linha 4' }));
+    expect(dialog.getByLabelText('Quantidade: Linha 3')).toHaveValue('12');
+    expect(await dialog.findByText('2 nova(s) · 0 para atualizar · 0 sem mudança · 0 para corrigir')).toBeInTheDocument();
+  });
+
+  it('junta linhas repetidas', async () => {
+    const { user, dialog } = await choose(sheet(['Nome', 'Qtd'], ['Pneu', 4], ['pneu', 3]));
+    await user.click(await dialog.findByRole('button', { name: 'Juntar e somar as quantidades' }));
+    expect(await dialog.findByText(/^1 nova\(s\)/)).toBeInTheDocument();
+    expect(dialog.getByLabelText('Quantidade: Linha 2')).toHaveValue('7');
+  });
+
+  it('dá para corrigir uma coluna que foi entendida errado', async () => {
+    const { user, dialog } = await choose(sheet(['Nome', 'Apelido', 'Qtd'], ['A1', 'Motor grande', 4]));
+    await dialog.findByLabelText('Nome: Linha 2');
+    await user.selectOptions(dialog.getByLabelText('Nome da peça'), 'B: Apelido (ex.: Motor grande)');
+    expect(dialog.getByLabelText('Nome: Linha 2')).toHaveValue('Motor grande');
+  });
+
+  it('cada aba vira um estoque, e avisa das abas sem peças', async () => {
+    const { dialog } = await choose([
+      { sheet: 'Sumô', data: [['Nome', 'Qtd'], ['Pneu', 4]] },
+      { sheet: 'Combate', data: [['Qtd', 'Peça'], [1, 'Arma']] },
+      { sheet: 'Notas', data: [[1, 2]] },
+    ]);
+    expect(await dialog.findByLabelText('Estoque: Sumô, linha 2')).toHaveValue('Sumô');
+    expect(dialog.getByLabelText('Estoque: Combate, linha 2')).toHaveValue('Combate');
+    expect(dialog.getByText('Abas em que não achei peças: Notas')).toBeInTheDocument();
+  });
+
+  it('arquivo que não abre dá uma mensagem que ajuda; planilha sem peças deixa apontar a coluna', async () => {
+    const { user, dialog } = await choose(new Error('zip'));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Use uma planilha .xlsx');
+
+    vi.spyOn(files, 'readWorkbook').mockResolvedValue(sheet(['X1', 5], ['X2', 6]));
+    await user.upload(dialog.getByLabelText(/Escolher planilha/), new File(['x'], 'b.xlsx'));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Não encontrei peças');
+    await user.selectOptions(dialog.getByLabelText('Nome da peça'), 'A: sem título (ex.: X1)');
+    expect(await dialog.findByLabelText('Nome: Linha 1')).toHaveValue('X1');
   });
 
   it('exporta a lista que está na tela; quem só pega emprestado não vê a importação', async () => {

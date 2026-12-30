@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ComponentItem, type ImportContext, type ImportRow, planImport, skuFromName } from './index';
+import { type ComponentItem, guessCategory, type ImportContext, type ImportRow, planImport, skuFromName } from './index';
 
 const part = (over: Partial<ComponentItem>): ComponentItem => ({
   id: 1,
@@ -51,7 +51,7 @@ describe('planImport', () => {
     ]);
     expect(rows.map((r) => r.sku)).toEqual(['MOT-N20-2', 'RODA', 'RODA-3', 'RODA-2']);
     expect(newStocks).toEqual(['Drone']);
-    expect(changes[1]).toMatchObject({ stock: 'Drone', category: 'eletronica', minQuantity: 0, location: 'Não informado' });
+    expect(changes[1]).toMatchObject({ stock: 'Drone', category: 'mecanica', minQuantity: 0, location: 'Não informado' });
   });
 
   it.each<[string, Partial<ImportRow>[], Partial<ImportContext>, RegExp]>([
@@ -65,6 +65,31 @@ describe('planImport', () => {
   ])('recusa %s', (_case, rows, over, message) => {
     const result = plan(rows, over);
     expect(result.rows.at(-1)).toMatchObject({ action: 'error', message: expect.stringMatching(message) });
+  });
+
+  it('linha repetida diz qual é a primeira, para dar para juntar', () => {
+    expect(plan([{ name: 'Roda' }, { name: 'RODA' }]).rows[1]).toMatchObject({ duplicateOf: 'Linha 2' });
+  });
+
+  it('sem categoria na planilha, a peça nova ganha a que o nome sugere; a que existe não muda', () => {
+    const { changes } = plan([{ name: 'Servo MG90S' }, { quantity: 11 }], { components: [part({ category: 'mecanica' })] });
+    expect(changes.map((c) => c.category)).toEqual(['motor', 'mecanica']);
+  });
+
+  it.each([
+    ['Sensor ultrassônico HC-SR04', 'sensor'],
+    ['ESP32 DevKit V1', 'controlador'],
+    ['Baterias LiPo 3S', 'bateria'],
+    ['Driver de motor TB6612FNG', 'eletronica'],
+    ['ESC 60A', 'eletronica'],
+    ['LED vermelho 5mm', 'eletronica'],
+    ['Motores N20', 'motor'],
+    ['Parafuso M3x10', 'mecanica'],
+    ['Ferro de solda 60 W', 'ferramenta'],
+    ['Escova', undefined],
+    ['Item sem pista', undefined],
+  ])('categoria sugerida para "%s": %s', (name, expected) => {
+    expect(guessCategory(name)).toBe(expected);
   });
 
   it('o código gerado respeita o formato do cadastro', () => {

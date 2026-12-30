@@ -6,6 +6,7 @@ import type {
   Dashboard,
   ImportInput,
   ImportResult,
+  ImportRow,
   Loan,
   LoanInput,
   Member,
@@ -73,12 +74,24 @@ export function useSaveComponent() {
   });
 }
 
-/** dryRun: só simula, para mostrar antes de gravar */
+/** O que aconteceria com cada linha, sem gravar; confere de novo quando as linhas mudam */
+export const useImportPreview = (rows: ImportRow[]) =>
+  useQuery({
+    queryKey: ['import-preview', rows],
+    queryFn: () => post<ImportResult>('/api/components/import', { rows, dryRun: true } satisfies ImportInput),
+    enabled: rows.length > 0,
+    placeholderData: (previous) => previous,
+    // O estoque pode mudar entre uma conferência e outra: nada fica guardado
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
 export function useImportComponents() {
   const invalidate = useInvalidateInventory();
   return useMutation({
     mutationFn: (data: ImportInput) => post<ImportResult>('/api/components/import', data),
-    onSuccess: (_result, { dryRun }) => (dryRun ? undefined : invalidate()),
+    onSuccess: invalidate,
   });
 }
 

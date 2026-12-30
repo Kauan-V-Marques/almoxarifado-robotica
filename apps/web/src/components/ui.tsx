@@ -90,12 +90,12 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
 interface ModalProps {
   title: string;
   onClose: () => void;
-  wide?: boolean;
+  size?: 'md' | 'xl';
   children: ReactNode;
 }
 
 /** Fecha no X ou com Esc. Clicar fora não fecha: era fácil perder o que já estava digitado. */
-export function Modal({ title, onClose, wide, children }: ModalProps) {
+export function Modal({ title, onClose, size = 'md', children }: ModalProps) {
   const titleId = useId();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -111,7 +111,7 @@ export function Modal({ title, onClose, wide, children }: ModalProps) {
         aria-labelledby={titleId}
         className={cx(
           'my-auto w-full rounded-xl bg-white p-5 shadow-xl dark:bg-zinc-900',
-          wide ? 'max-w-3xl' : 'max-w-md',
+          size === 'xl' ? 'max-w-6xl' : 'max-w-md',
         )}
       >
         <div className="mb-4 flex items-center justify-between">

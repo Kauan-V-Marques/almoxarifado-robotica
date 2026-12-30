@@ -1,5 +1,7 @@
 // Decide o que fazer com cada linha da planilha. Sem banco: a API e a demonstração usam a mesma função.
+import { guessCategory } from './guess-category';
 import type { ComponentItem, ImportResult, ImportRow } from './index';
+import { normalizeName } from './normalize';
 
 export type ImportChange = Pick<
   ComponentItem,
@@ -24,15 +26,6 @@ export interface ImportContext {
 }
 
 const SKU_LENGTH = 20;
-
-/** Para comparar nomes: sem acento, sem diferença de maiúsculas e sem espaços sobrando */
-export const normalizeName = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
 
 /** "Motor N20 1000 rpm" -> "MOTOR-N20-1000-RPM"; com número no fim se já estiver em uso */
 export function skuFromName(name: string, used: (sku: string) => boolean): string {
@@ -71,7 +64,8 @@ export function planImport(rows: ImportRow[], context: ImportContext): ImportPla
 
   for (const row of rows) {
     const stockKey = normalizeName(row.stock);
-    const fail = (message: string) => plan.rows.push({ ref: row.ref, action: 'error', sku: row.sku ?? '', message });
+    const fail = (message: string, duplicateOf?: string) =>
+      plan.rows.push({ ref: row.ref, action: 'error', sku: row.sku ?? '', message, duplicateOf });
 
     if (!stockNames.has(stockKey)) {
       if (hidden.has(stockKey)) {
@@ -96,7 +90,7 @@ export function planImport(rows: ImportRow[], context: ImportContext): ImportPla
     const identity = `${stockKey}|${current ? current.id : (row.sku ?? nameKey)}`;
     const previous = seen.get(identity);
     if (previous) {
-      fail(`Repetida: é a mesma peça de ${previous}. Junte as duas numa linha só.`);
+      fail(`Repetida: é a mesma peça de ${previous}. Junte as duas numa linha só.`, previous);
       continue;
     }
 
@@ -122,7 +116,7 @@ export function planImport(rows: ImportRow[], context: ImportContext): ImportPla
       stock: stockNames.get(stockKey)!,
       name: row.name,
       sku,
-      category: row.category ?? current?.category ?? 'eletronica',
+      category: row.category ?? current?.category ?? guessCategory(row.name) ?? 'eletronica',
       quantity: row.quantity,
       minQuantity: row.minQuantity ?? current?.minQuantity ?? 0,
       location: row.location ?? current?.location ?? 'Não informado',

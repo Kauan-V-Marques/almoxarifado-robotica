@@ -41,7 +41,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 
 - **Several stockrooms:** Eletrônica, Seguidor de linha, Combate, Hockey, Sumô, Sumô Jr and Gestão come ready; captains create, rename and delete others, and the same part can exist in more than one
 - **Team by category:** people belong to one or more of the same categories as the stockrooms, and the captain filters the team by them
-- **Excel:** import an existing `.xlsx` inventory (headers are recognized by many names, one tab per stockroom works, missing codes are generated) with a preview of every row before anything is saved; export the list on screen in the same format
+- **Excel:** import the inventory a team already has, whatever its layout. Columns are recognized by title (synonyms, abbreviations, typos) and then by content, in any order and even without a header; the category is suggested from the part name; what is missing is listed and can be filled in row by row or for all at once, and repeated rows can be merged. Nothing is saved before confirming. The list on screen can be exported too
 - **Permissions:** captains choose, per member and for new accounts, who can borrow, register or edit components, manage stockrooms, see everyone's loans or return them, and whether a member sees every stockroom or only the ones of their categories
 - **Two roles:**
   - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
@@ -215,7 +215,7 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-183 tests in total; every API test file creates and drops its own database.
+220 tests in total; every API test file creates and drops its own database.
 
 **API (106 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
@@ -237,14 +237,15 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (47 tests, MSW mocking the API):**
+**Front-end (71 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
+- spreadsheet import: column detection on messy sheets, filling in what is missing, merging repeated rows
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-**Shared code (30 tests):** normalisation and limits of every form, and what the import does with each row.
+**Shared code (43 tests):** normalisation and limits of every form, and what the import does with each row.
 
 GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds the Docker images, boots the single-container image against PostgreSQL (site, SPA route and a real login) and publishes the demo to GitHub Pages.
 
@@ -263,7 +264,7 @@ apps/api/          Fastify API
   test/            integration tests against PostgreSQL
 apps/web/          React front-end
   src/api/         HTTP client (token refresh, error handling) and TanStack Query hooks
-  src/spreadsheet/ reading and writing .xlsx files in the browser
+  src/spreadsheet/ .xlsx files in the browser: column detection, reading, export
   src/pages/       dashboard, components, loans, members, login
   src/mocks/       MSW handlers (tests and the GitHub Pages demo)
 packages/shared/   Zod schemas, response types and import rules used by both sides
@@ -286,9 +287,9 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Os mesmos schemas Zod validam os formulários e a API
 - Contas de verdade: entrar com o Google, criar conta com confirmação por e-mail e recuperar a senha
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
-- Importação e exportação de planilhas do Excel, com conferência linha por linha antes de gravar
+- Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 183 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 220 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

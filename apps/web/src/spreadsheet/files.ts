@@ -1,6 +1,6 @@
 import { CATEGORIES, type ComponentItem } from '@almox/shared';
 
-import type { Sheet } from './parse';
+import type { Sheet } from './columns';
 
 // As bibliotecas do Excel só são baixadas por quem importa ou exporta
 

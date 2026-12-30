@@ -234,7 +234,7 @@ export const importSchema = z.object({
 export type ImportInput = z.input<typeof importSchema>;
 
 export interface ImportResult {
-  rows: { ref: string; action: 'create' | 'update' | 'same' | 'error'; sku: string; message?: string }[];
+  rows: { ref: string; action: 'create' | 'update' | 'same' | 'error'; sku: string; message?: string; duplicateOf?: string }[];
   /** Estoques que não existiam e são criados junto */
   newStocks: string[];
 }
@@ -264,4 +264,6 @@ export function describeError({ error, details = {} }: ApiError): string {
   return [error, ...reasons].join('\n');
 }
 
-export { type ImportContext, type ImportPlan, normalizeName, planImport, skuFromName } from './import';
+export { guessCategory } from './guess-category';
+export { type ImportContext, type ImportPlan, planImport, skuFromName } from './import';
+export { normalizeName } from './normalize';
