@@ -29,6 +29,7 @@ import { showToast } from '../components/toast';
 import { StockBanner } from '../components/StockBanner';
 import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
+import { useDebounced } from '../components/useDebounced';
 import { downloadComponents } from '../spreadsheet/files';
 
 const categoryEntries = Object.entries(CATEGORIES) as [Category, string][];
@@ -213,7 +214,7 @@ export function ComponentsPage() {
   const stockId = Number(params.get('estoque')) || null;
   const setStockId = (id: number | null) => setParams(id ? { estoque: String(id) } : {}, { replace: true });
   const [dialog, setDialog] = useState<Dialog>(null);
-  const { data, isLoading, error } = useComponents(search.trim(), category, stockId);
+  const { data, isLoading, error, isPlaceholderData } = useComponents(useDebounced(search.trim(), 250), category, stockId);
   const { data: stocks = [], isSuccess: stocksLoaded } = useStocks();
   const openStock = stocks.find((stock) => stock.id === stockId);
   const close = () => setDialog(null);
@@ -259,14 +260,14 @@ export function ComponentsPage() {
       />
 
       {/* Com busca ou categoria a lista é só uma parte do estoque, e a contagem não valeria */}
-      {openStock && data && !search && !category && <StockBanner key={openStock.id} stock={openStock} items={data} />}
+      {openStock && data && !isPlaceholderData && !search && !category && <StockBanner key={openStock.id} stock={openStock} items={data} />}
 
       <div className="flex flex-wrap gap-3">
         <div className="relative min-w-60 flex-1">
           <Search className="absolute top-2.5 left-3 text-zinc-400" size={16} />
           <input
-            aria-label="Buscar por nome ou código"
-            placeholder="Buscar por nome ou código"
+            aria-label="Buscar por nome, código ou local"
+            placeholder="Buscar por nome, código ou local"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className={`${selectClass} w-full pl-9`}

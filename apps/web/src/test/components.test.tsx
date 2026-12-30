@@ -147,10 +147,29 @@ describe('componentes', () => {
     const { user } = renderApp('/componentes', { as: 'ana' });
     await screen.findByText('ESP32 DevKit V1');
 
-    await user.type(screen.getByLabelText('Buscar por nome ou código'), 'sen-');
+    await user.type(screen.getByLabelText('Buscar por nome, código ou local'), 'sen-');
 
     expect(await screen.findByText('Sensor ultrassônico HC-SR04')).toBeInTheDocument();
-    expect(screen.queryByText('ESP32 DevKit V1')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('ESP32 DevKit V1')).not.toBeInTheDocument());
+  });
+
+  it('enquanto busca, a lista anterior continua na tela, e digitar não faz um pedido por letra', async () => {
+    const { user } = renderApp('/componentes', { as: 'ana' });
+    await screen.findByText('ESP32 DevKit V1');
+    const searches: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const search = new URL(request.url).searchParams.get('search');
+      if (search) searches.push(search);
+    });
+
+    await user.type(screen.getByLabelText('Buscar por nome, código ou local'), 'ultrassonico');
+    expect(screen.queryByText('Carregando...')).not.toBeInTheDocument();
+    expect(screen.getByText('ESP32 DevKit V1')).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.queryByText('ESP32 DevKit V1')).not.toBeInTheDocument());
+    expect(screen.getByText('Sensor ultrassônico HC-SR04')).toBeInTheDocument();
+    expect(searches).toEqual(['ultrassonico']);
+    server.events.removeAllListeners();
   });
 
   it('pegar emprestado atualiza o disponível', async () => {

@@ -55,6 +55,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
   - parts come from the stock (their weight and price too) or are typed in with an estimated weight, such as printed plastic; the total is compared with the weight limit of the category
   - the stock is shared between projects, oldest first: with 10 batteries and 11 robots, the page says that one is missing and for which robot
   - Fusion, SolidWorks, STEP, STL and other files are kept for the team to download, and an **STL is shown in 3D** next to the charts (three.js, loaded only when there is a model)
+- **Search:** by name, code or place, ignoring accents, case and word order (`ultrassonico hc` finds *Sensor ultrassônico HC-SR04*)
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
 - **Loans:** due date, purpose and automatic overdue flag; when only some of the units come back, the rest stays on loan
 - **Look:** drawn from a line-following track: a small robot drives along the menu line to the open page, stockrooms are drawers that light up when something needs restocking, and each category has its own animated scene in plain SVG and CSS (line follower, sumo, combat, hockey, circuits, planning), a robot that fetches or shelves the box when a part is borrowed or returned, light and dark themes, phone layout with cards instead of wide tables, and no motion for people who ask the system for less
@@ -78,7 +79,6 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
 | Accounts | Role, permissions and block are read from the database on every request, so a change takes effect immediately, not when the 15-minute token expires; nobody can change their own account or the main captain's (`CAPTAIN_EMAIL`); deleting an account with loan history erases its personal data and keeps the loans |
 | Authorization | Captain-only routes are blocked in the API (403), not just hidden in the UI; a member cannot read or return someone else's loan |
 | Concurrency | A loan locks the component row (`SELECT ... FOR UPDATE`) and only then, in a second statement, adds up what is on loan: two requests for the last unit never both succeed |
-| Search | `%` and `_` are escaped, so searching for them is literal instead of matching everything |
 | Startup | Migrations run under a PostgreSQL advisory lock, so several replicas starting together migrate and seed only once |
 
 ## Architecture

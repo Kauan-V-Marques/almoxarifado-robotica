@@ -35,7 +35,7 @@ describe('cenas das categorias', () => {
     const { user } = renderApp('/componentes?estoque=5', { as: 'ana' });
     const banner = await screen.findByRole('region', { name: 'Estoque Sumô' });
     expect(banner).toHaveTextContent('2 tipos de peça, 18 unidades disponíveis1 para repor');
-    await user.type(screen.getByLabelText('Buscar por nome ou código'), 'roda');
+    await user.type(screen.getByLabelText('Buscar por nome, código ou local'), 'roda');
     expect(screen.queryByRole('region', { name: 'Estoque Sumô' })).not.toBeInTheDocument();
   });
 });

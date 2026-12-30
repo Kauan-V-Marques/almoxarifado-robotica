@@ -7,9 +7,10 @@ import {
   idSchema,
   type Loan,
   loanSchema,
+  matchesSearch,
   returnSchema,
 } from '@almox/shared';
-import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -56,14 +57,6 @@ function toComponent(row: ComponentRow): ComponentItem {
   };
 }
 
-/**
- * Escapa os curingas do LIKE (% e _) e a própria barra, para que a busca seja literal:
- * sem isso, pesquisar "_" ou "%" devolveria todos os componentes.
- */
-export function escapeLike(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
 interface ComponentFilter {
   id?: number;
   search?: string;
@@ -77,10 +70,6 @@ export async function listComponents(db: Pick<Database, 'select'>, filter: Compo
   const conditions: SQL[] = [];
   if (filter.id) conditions.push(eq(components.id, filter.id));
   if (filter.visible) conditions.push(inArray(components.stockId, filter.visible));
-  if (filter.search) {
-    const term = `%${escapeLike(filter.search)}%`;
-    conditions.push(or(ilike(components.name, term), ilike(components.sku, term))!);
-  }
   if (filter.stockId) conditions.push(eq(components.stockId, filter.stockId));
   if (filter.category) conditions.push(eq(components.category, filter.category));
 
@@ -90,7 +79,10 @@ export async function listComponents(db: Pick<Database, 'select'>, filter: Compo
     .innerJoin(stocks, eq(stocks.id, components.stockId))
     .where(and(...conditions))
     .orderBy(asc(components.name), asc(stocks.name));
-  return rows.map(toComponent);
+  const { search } = filter;
+  // Aqui, e não com ILIKE: o PostgreSQL não ignora acentos sem uma extensão
+  const found = search ? rows.filter((row) => matchesSearch(search, row.name, row.sku, row.location)) : rows;
+  return found.map(toComponent);
 }
 
 /**

@@ -6,3 +6,14 @@ export const normalizeName = (text: string) =>
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
+
+/**
+ * Busca como a pessoa digita: sem ligar para acento, maiúsculas nem a ordem das palavras.
+ * Cada palavra precisa aparecer em algum dos campos.
+ */
+export function matchesSearch(search: string, ...fields: string[]): boolean {
+  const text = normalizeName(fields.join(' '));
+  return normalizeName(search)
+    .split(' ')
+    .every((word) => text.includes(word));
+}

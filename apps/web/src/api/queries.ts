@@ -52,6 +52,9 @@ export function useComponents(search = '', category: Category | '' = '', stockId
   return useQuery({
     queryKey: keys.components(search, category, stockId),
     queryFn: () => api<ComponentItem[]>(`/api/components?${params}`),
+    // Enquanto a pessoa digita, a lista anterior continua na tela; noutro estoque ou categoria ela não vale
+    placeholderData: (previous, query) =>
+      query?.queryKey[2] === category && query.queryKey[3] === stockId ? previous : undefined,
   });
 }
 

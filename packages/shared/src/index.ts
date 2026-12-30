@@ -307,6 +307,6 @@ export function describeError({ error, details = {} }: ApiError): string {
 export { guessCategory } from './guess-category';
 export { type ImportContext, type ImportPlan, planImport, skuFromName } from './import';
 export { formatPrice, formatWeight, parseDecimal, parsePrice, parseWeight } from './measures';
-export { normalizeName } from './normalize';
+export { matchesSearch, normalizeName } from './normalize';
 export { demoRobotStl } from './demo-robot';
 export * from './projects';

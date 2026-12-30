@@ -13,6 +13,7 @@ import {
   type Loan,
   loanSchema,
   loginSchema,
+  matchesSearch,
   type Member,
   memberUpdateSchema,
   newMemberSchema,
@@ -280,13 +281,13 @@ export const handlers = [
   http.get('*/api/components', ({ request }) => {
     if (!currentUser(request)) return error(401, 'Sessão expirada.');
     const url = new URL(request.url);
-    const search = url.searchParams.get('search')?.toLowerCase() ?? '';
+    const search = url.searchParams.get('search') ?? '';
     const category = url.searchParams.get('category');
     const stockId = Number(url.searchParams.get('stockId'));
     return HttpResponse.json(
       components
         .filter((c) => isVisible(request, c.stockId))
-        .filter((c) => !search || c.name.toLowerCase().includes(search) || c.sku.toLowerCase().includes(search))
+        .filter((c) => !search || matchesSearch(search, c.name, c.sku, c.location))
         .filter((c) => !category || c.category === category)
         .filter((c) => !stockId || c.stockId === stockId)
         .sort((a, b) => a.name.localeCompare(b.name))

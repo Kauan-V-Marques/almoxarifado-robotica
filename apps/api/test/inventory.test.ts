@@ -1,7 +1,6 @@
 import type { ComponentItem, Loan } from '@almox/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { escapeLike } from '../src/routes/inventory.js';
 import { ANA, BRUNO, CAPTAIN, createTestContext, login, type TestContext } from './helpers.js';
 
 let ctx: TestContext;
@@ -101,9 +100,17 @@ describe('componentes', () => {
     expect((filtered.json() as ComponentItem[]).map((c) => c.sku)).toEqual(['MOT-MG90S']);
   });
 
-  it('escapeLike escapa curingas e a barra invertida', () => {
-    expect(escapeLike('50%_off\\x')).toBe('50\\%\\_off\\\\x');
-    expect(escapeLike('servo mg90s')).toBe('servo mg90s');
+  it('a busca ignora acentos e a ordem das palavras, e também procura pelo local', async () => {
+    const { auth } = await login(ctx.app, ANA);
+    const search = async (term: string) => {
+      const response = await ctx.app.inject({ method: 'GET', url: `/api/components?search=${encodeURIComponent(term)}`, headers: auth });
+      return (response.json() as ComponentItem[]).map((c) => c.sku);
+    };
+
+    expect(await search('ultrassonico')).toEqual(['SEN-HCSR04']);
+    expect(await search('REFLETÂNCIA sensor')).toEqual(['SEN-QTR8A']);
+    expect(await search('gaveta a1')).toEqual(['SEN-QTR8A', 'SEN-HCSR04']);
+    expect(await search('motor ultrassonico')).toEqual([]);
   });
 
   it('não deixa a quantidade ficar abaixo do que está emprestado', async () => {
