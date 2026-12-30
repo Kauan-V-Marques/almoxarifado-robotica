@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import pg from 'pg';
 import { afterAll, expect, it } from 'vitest';
@@ -51,6 +51,26 @@ it('a migration dos estoques preserva as peças e as contas que já existiam', a
   await run('0003_membros_por_categoria.sql');
   await run('0004_permissoes.sql');
   expect((await client.query('SELECT permissions FROM users')).rows).toEqual([{ permissions: ['borrow', 'viewAllStocks'] }]);
+});
+
+it('a migration do prazo estendido preserva os empréstimos que já existiam', async () => {
+  const database = await createEmptyDatabase();
+  const client = new pg.Client({ connectionString: database.url });
+  await client.connect();
+  cleanups.push(() => client.end(), database.drop);
+  const files = readdirSync('drizzle').filter((file) => file.endsWith('.sql')).sort();
+  const run = async (file: string) => {
+    for (const statement of readFileSync(`drizzle/${file}`, 'utf8').split('--> statement-breakpoint')) await client.query(statement);
+  };
+
+  for (const file of files.filter((name) => name < '0008')) await run(file);
+  await client.query("INSERT INTO users (name, email, role) VALUES ('Ana', 'a@equipe.com', 'member')");
+  await client.query("INSERT INTO components (stock_id, name, sku, category, quantity, location) VALUES (1, 'ESP32', 'ESP-32', 'controlador', 4, 'A1')");
+  await client.query("INSERT INTO loans (component_id, user_id, quantity, purpose, due_at) VALUES (1, 1, 2, 'Robô', now() + interval '3 days'), (1, 1, 1, 'Teste', now())");
+  const before = (await client.query('SELECT * FROM loans ORDER BY id')).rows;
+  await run(files.find((name) => name.startsWith('0008'))!);
+
+  expect((await client.query('SELECT * FROM loans ORDER BY id')).rows).toEqual(before.map((loan) => ({ ...loan, renewals: 0 })));
 });
 
 it('atrás do Ingress, o limite de login vale por cliente (X-Forwarded-For)', async () => {

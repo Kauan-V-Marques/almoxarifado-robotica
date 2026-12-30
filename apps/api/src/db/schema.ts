@@ -168,6 +168,8 @@ export const loans = pgTable(
     borrowedAt: timestamp('borrowed_at', { withTimezone: true }).notNull().defaultNow(),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     returnedAt: timestamp('returned_at', { withTimezone: true }),
+    /** Quantas vezes o prazo foi estendido */
+    renewals: integer('renewals').notNull().default(0),
   },
   (t) => [
     index('loans_open_idx').on(t.componentId).where(sql`${t.returnedAt} is null`),

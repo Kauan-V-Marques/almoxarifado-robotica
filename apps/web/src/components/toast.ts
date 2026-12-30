@@ -4,8 +4,8 @@ const VISIBLE_MS = 3500;
 /** Um erro leva mais tempo para ler */
 const ERROR_MS = 8000;
 
-/** borrow e return são acertos com o robô levando ou guardando a peça */
-type Tone = 'success' | 'error' | 'borrow' | 'return';
+/** borrow, return e renew são acertos com uma cena: o robô leva a peça, guarda a peça ou ganha mais pista */
+type Tone = 'success' | 'error' | 'borrow' | 'return' | 'renew';
 
 let current: { id: number; text: string; tone: Tone } | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;

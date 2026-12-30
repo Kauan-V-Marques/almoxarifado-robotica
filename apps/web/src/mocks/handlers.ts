@@ -26,6 +26,7 @@ import {
   projectItemSchema,
   projectItemUpdateSchema,
   projectSchema,
+  renewSchema,
   returnSchema,
   type Role,
   stockSchema,
@@ -49,6 +50,7 @@ interface StoredLoan {
   borrowedAt: number;
   dueAt: number;
   returnedAt: number | null;
+  renewals?: number;
 }
 
 let users: (User & { password: string; blocked?: boolean; stockIds?: number[] })[] = [];
@@ -146,6 +148,7 @@ function toLoan(l: StoredLoan): Loan {
     borrowedAt: new Date(l.borrowedAt).toISOString(),
     dueAt: new Date(l.dueAt).toISOString(),
     returnedAt: l.returnedAt ? new Date(l.returnedAt).toISOString() : null,
+    renewals: l.renewals ?? 0,
     overdue: l.returnedAt === null && l.dueAt < Date.now(),
   };
 }
@@ -449,6 +452,26 @@ export const handlers = [
     const returned = { ...loan, id: nextId++, quantity: returning, returnedAt: Date.now() };
     loans.push(returned);
     return HttpResponse.json(toLoan(returned));
+  }),
+
+  http.post('*/api/loans/:id/renew', async ({ request, params }) => {
+    const user = currentUser(request);
+    if (!user) return error(401, 'Sessão expirada.');
+    const loan = loans.find((l) => l.id === Number(params.id));
+    if (!can(user, 'borrow') || (loan && user.role !== 'captain' && loan.userId !== user.id)) {
+      return error(403, 'Você não tem permissão para isso.');
+    }
+    const parsed = renewSchema.safeParse(await body(request));
+    if (!parsed.success) return validationError(parsed.error);
+    if (!loan) return error(404, 'Empréstimo não encontrado.');
+    if (loan.returnedAt !== null) return error(422, 'Este empréstimo já foi devolvido.');
+    if (!isVisible(request, components.find((c) => c.id === loan.componentId)!.stockId)) {
+      return error(422, 'Você não tem mais acesso ao estoque desta peça. Fale com um capitão.');
+    }
+    const dueAt = Date.now() + parsed.data.days * DAY;
+    if (dueAt <= loan.dueAt) return error(422, 'O prazo atual já vai além disso. Escolha mais dias.');
+    Object.assign(loan, { dueAt, renewals: (loan.renewals ?? 0) + 1 });
+    return HttpResponse.json(toLoan(loan));
   }),
 
   http.get('*/api/dashboard', ({ request }) => {

@@ -159,6 +159,9 @@ export const loanSchema = z.object({
 });
 export type LoanInput = z.input<typeof loanSchema>;
 
+/** Mais prazo: os dias contam a partir de hoje, como num empréstimo novo */
+export const renewSchema = loanSchema.pick({ days: true });
+
 /** Devolver só uma parte: sem corpo ou sem quantidade, devolve tudo */
 export const returnSchema = z
   .object({ quantity: loanSchema.shape.quantity.optional() })
@@ -223,6 +226,8 @@ export interface Loan {
   borrowedAt: string;
   dueAt: string;
   returnedAt: string | null;
+  /** Quantas vezes o prazo foi estendido */
+  renewals: number;
   overdue: boolean;
 }
 

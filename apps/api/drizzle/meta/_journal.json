@@ -57,6 +57,13 @@
       "when": 1798646680831,
       "tag": "0007_fotos_das_pecas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798653610613,
+      "tag": "0008_renovacoes",
+      "breakpoints": true
     }
   ]
 }

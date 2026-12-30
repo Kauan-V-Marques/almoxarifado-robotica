@@ -255,6 +255,54 @@ describe('empréstimos', () => {
     expect((await component('MOT-N20-1K', auth)).available).toBe(11);
   });
 
+  it('mais prazo: conta de hoje, só aumenta, e fica registrado também na parte devolvida', async () => {
+    const { auth } = await login(ctx.app, ANA);
+    const motor = await component('MOT-N20-1K', auth);
+    const loan = (await borrow(auth, motor.id, 3)).json() as Loan; // 7 dias
+    const renew = (days: unknown) =>
+      ctx.app.inject({ method: 'POST', url: `/api/loans/${loan.id}/renew`, headers: auth, payload: { days } });
+
+    expect(loan.renewals).toBe(0);
+    expect((await renew(3)).json().error).toContain('Escolha mais dias');
+    expect((await renew(61)).statusCode).toBe(400);
+    const renewed = await renew(15);
+    expect(renewed.statusCode).toBe(200);
+    expect(renewed.json()).toEqual({ ...loan, dueAt: expect.any(String), renewals: 1 });
+    expect(Math.round((Date.parse(renewed.json().dueAt) - Date.now()) / 86_400_000)).toBe(15);
+
+    const giveBack = (payload?: object) =>
+      ctx.app.inject({ method: 'POST', url: `/api/loans/${loan.id}/return`, headers: auth, payload });
+    expect((await giveBack({ quantity: 1 })).json()).toMatchObject({ quantity: 1, renewals: 1 });
+    await giveBack();
+    expect((await renew(30)).json().error).toContain('já foi devolvido');
+  });
+
+  it('mais prazo: só para o próprio empréstimo, quem pode pegar peças e vê o estoque; o capitão, para todos', async () => {
+    const [ana, bruno, captain] = [await login(ctx.app, ANA), await login(ctx.app, BRUNO), await login(ctx.app, CAPTAIN)];
+    const [late] = (await ctx.app.inject({ method: 'GET', url: '/api/loans?status=overdue', headers: captain.auth })).json() as Loan[];
+    const renew = (headers: Record<string, string>, id = late!.id) =>
+      ctx.app.inject({ method: 'POST', url: `/api/loans/${id}/renew`, headers, payload: { days: 5 } });
+    const allow = (permissions: string[]) =>
+      ctx.app.inject({ method: 'PATCH', url: `/api/members/${late!.user.id}`, headers: captain.auth, payload: { permissions } });
+
+    // Nem quem registra a devolução dos outros ganha o poder de estender o prazo deles
+    const anaId = (await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: ana.auth })).json().id;
+    await ctx.app.inject({ method: 'PATCH', url: `/api/members/${anaId}`, headers: captain.auth, payload: { permissions: ['borrow', 'viewAllLoans', 'returnAnyLoan'] } });
+    expect((await renew(ana.auth)).statusCode).toBe(403);
+
+    await allow(['viewAllStocks']);
+    expect((await renew(bruno.auth)).statusCode).toBe(403);
+    await allow(['borrow']);
+    await ctx.app.inject({ method: 'PATCH', url: `/api/members/${late!.user.id}`, headers: captain.auth, payload: { stockIds: [] } });
+    expect((await renew(bruno.auth)).statusCode).toBe(422);
+    await allow(['borrow', 'viewAllStocks']);
+    expect((await renew(bruno.auth)).json()).toMatchObject({ overdue: false, renewals: 1 });
+
+    await new Promise((resolve) => setTimeout(resolve, 5)); // 5 dias a partir de agora é depois do prazo que acabou de ser dado
+    expect((await renew(captain.auth)).json()).toMatchObject({ renewals: 2, user: { name: 'Bruno Lima' } });
+    expect((await renew(captain.auth, 999_999)).statusCode).toBe(404);
+  });
+
   it('consulta um empréstimo pelo id: dono e capitão veem, outro membro não', async () => {
     const ana = await login(ctx.app, ANA);
     const bruno = await login(ctx.app, BRUNO);

@@ -130,6 +130,18 @@ export function useBorrow() {
   return useMutation({ mutationFn: (data: LoanInput) => post<Loan>('/api/loans', data), onSuccess: invalidate });
 }
 
+/** Outra pessoa já registrou a devolução: a lista na tela está velha */
+const isStale = (error: unknown) => error instanceof ApiRequestError && [404, 422].includes(error.status);
+
+export function useRenewLoan() {
+  const invalidate = useInvalidateInventory();
+  return useMutation({
+    mutationFn: ({ id, days }: { id: number; days: number }) => post<Loan>(`/api/loans/${id}/renew`, { days }),
+    onSuccess: invalidate,
+    onError: (error) => (isStale(error) ? invalidate() : undefined),
+  });
+}
+
 export function useReturnLoan() {
   const invalidate = useInvalidateInventory();
   return useMutation({
@@ -137,8 +149,7 @@ export function useReturnLoan() {
     mutationFn: ({ id, quantity }: { id: number; quantity?: number }) =>
       post<Loan>(`/api/loans/${id}/return`, quantity === undefined ? undefined : { quantity }),
     onSuccess: invalidate,
-    // Outra pessoa já registrou: a lista na tela está velha
-    onError: (error) => (error instanceof ApiRequestError && [404, 422].includes(error.status) ? invalidate() : undefined),
+    onError: (error) => (isStale(error) ? invalidate() : undefined),
   });
 }
 

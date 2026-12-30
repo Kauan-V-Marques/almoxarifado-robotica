@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react';
 
+import { RenewScene } from '../scenes/RenewScene';
 import { ShelfScene } from '../scenes/ShelfScene';
 import { useToast } from './toast';
 
@@ -15,6 +16,7 @@ export function Toaster() {
           {(toast.tone === 'borrow' || toast.tone === 'return') && (
             <ShelfScene action={toast.tone} className="h-11 w-32 shrink-0 rounded-md" />
           )}
+          {toast.tone === 'renew' && <RenewScene className="h-11 w-32 shrink-0 rounded-md" />}
           <span className={`shrink-0 rounded-full p-0.5 text-white ${toast.tone === 'error' ? 'bg-red-600' : 'bg-emerald-600'}`}>
             {toast.tone === 'error' ? <X size={14} strokeWidth={3} /> : <Check size={14} strokeWidth={3} />}
           </span>

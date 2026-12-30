@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { type LoanStatus, useLoans } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { DeadlineTrack } from '../components/DeadlineTrack';
+import { RenewButton } from '../components/RenewButton';
 import { ReturnButton } from '../components/ReturnButton';
 import { Badge, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
 
@@ -69,10 +71,17 @@ export function LoansPage() {
                     <td data-label="Prazo" className="px-4 py-3">
                       {formatDate(loan.dueAt)} {loan.overdue && <Badge tone="red">Atrasado</Badge>}
                       {loan.returnedAt && <Badge tone="green">Devolvido {formatDate(loan.returnedAt)}</Badge>}
+                      {loan.renewals > 0 && <p className="text-xs text-zinc-500">Prazo estendido {loan.renewals}×</p>}
+                      {!loan.returnedAt && <DeadlineTrack loan={loan} />}
                     </td>
                     <td data-wide className="px-4 py-3 text-right">
-                      {!loan.returnedAt && (loan.user.id === user?.id || can('returnAnyLoan')) && (
-                        <ReturnButton loan={loan} className="max-sm:w-full">Registrar devolução</ReturnButton>
+                      {!loan.returnedAt && (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <RenewButton loan={loan} className="max-sm:flex-1" />
+                          {(loan.user.id === user?.id || can('returnAnyLoan')) && (
+                            <ReturnButton loan={loan} className="max-sm:flex-1">Registrar devolução</ReturnButton>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>

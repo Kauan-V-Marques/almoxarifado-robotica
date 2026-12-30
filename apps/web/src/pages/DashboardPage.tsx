@@ -3,6 +3,7 @@ import { shortagesOf } from '@almox/shared';
 import { useDashboard, useProjects, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
 import { Drawers } from '../components/Drawers';
+import { RenewButton } from '../components/RenewButton';
 import { ReturnButton } from '../components/ReturnButton';
 import { ShortageNotice } from '../projects/ShortageNotice';
 import { Badge, Card, ErrorMessage, formatDate, Loading } from '../components/ui';
@@ -47,7 +48,7 @@ export function DashboardPage() {
           ) : (
             <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {data.myLoans.map((loan) => (
-                <li key={loan.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                <li key={loan.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                   <div>
                     <p className="font-medium">
                       {loan.quantity}× {loan.component.name}
@@ -56,7 +57,10 @@ export function DashboardPage() {
                       Devolver até {formatDate(loan.dueAt)} {loan.overdue && <Badge tone="red">Atrasado</Badge>}
                     </p>
                   </div>
-                  <ReturnButton loan={loan}>Devolver</ReturnButton>
+                  <div className="flex gap-2">
+                    <RenewButton loan={loan} />
+                    <ReturnButton loan={loan}>Devolver</ReturnButton>
+                  </div>
                 </li>
               ))}
             </ul>

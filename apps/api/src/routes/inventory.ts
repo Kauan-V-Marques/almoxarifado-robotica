@@ -8,6 +8,7 @@ import {
   type Loan,
   loanSchema,
   matchesSearch,
+  renewSchema,
   returnSchema,
 } from '@almox/shared';
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
@@ -138,6 +139,7 @@ export async function listLoans(
     borrowedAt: loan.borrowedAt.toISOString(),
     dueAt: loan.dueAt.toISOString(),
     returnedAt: loan.returnedAt?.toISOString() ?? null,
+    renewals: loan.renewals,
     overdue: loan.returnedAt === null && loan.dueAt < now,
   }));
 }
@@ -273,16 +275,41 @@ export function inventoryRoutes(db: Database) {
         }
         // O que ainda está com a pessoa continua no mesmo empréstimo; o que voltou vira uma linha do histórico
         await tx.update(loans).set({ quantity: loan.quantity - returning }).where(eq(loans.id, id));
-        const { componentId, userId, purpose, borrowedAt, dueAt } = loan;
+        const { componentId, userId, purpose, borrowedAt, dueAt, renewals } = loan;
         const [returned] = await tx
           .insert(loans)
-          .values({ componentId, userId, purpose, borrowedAt, dueAt, quantity: returning, returnedAt })
+          .values({ componentId, userId, purpose, borrowedAt, dueAt, renewals, quantity: returning, returnedAt })
           .returning({ id: loans.id });
         return returned!.id;
       });
 
       const [result] = await listLoans(db, { id: returnedId });
       return result;
+    });
+
+    // Quem pode pegar a peça já conseguiria devolver e pegar de novo: estender o próprio prazo não dá mais acesso
+    app.post('/loans/:id/renew', { onRequest: [app.requirePermission('borrow')] }, async (request) => {
+      const { id } = idParam.parse(request.params);
+      const { days } = renewSchema.parse(request.body);
+      const visible = await visibleStocks(db, request.user);
+
+      await db.transaction(async (tx) => {
+        const [loan] = await tx.select().from(loans).where(eq(loans.id, id)).for('update');
+        if (!loan) throw notFound('Empréstimo');
+        if (request.user.role !== 'captain' && loan.userId !== Number(request.user.sub)) throw forbidden();
+        if (loan.returnedAt) throw businessRule('Este empréstimo já foi devolvido.');
+        const [component] = await tx.select().from(components).where(eq(components.id, loan.componentId));
+        if (visible && !visible.includes(component!.stockId)) {
+          throw businessRule('Você não tem mais acesso ao estoque desta peça. Fale com um capitão.');
+        }
+
+        const dueAt = new Date(Date.now() + days * 86_400_000);
+        if (dueAt <= loan.dueAt) throw businessRule('O prazo atual já vai além disso. Escolha mais dias.');
+        await tx.update(loans).set({ dueAt, renewals: loan.renewals + 1 }).where(eq(loans.id, id));
+      });
+
+      const [renewed] = await listLoans(db, { id });
+      return renewed;
     });
 
     // ---------- Painel ----------
