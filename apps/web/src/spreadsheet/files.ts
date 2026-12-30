@@ -9,7 +9,7 @@ export async function readWorkbook(file: File): Promise<Sheet[]> {
   return readXlsxFile(file);
 }
 
-const COLUMNS: { title: string; width: number; value: (item: ComponentItem) => string | number }[] = [
+const COLUMNS: { title: string; width: number; value: (item: ComponentItem) => string | number | null }[] = [
   { title: 'Estoque', width: 20, value: (item) => item.stockName },
   { title: 'Nome', width: 36, value: (item) => item.name },
   { title: 'Código (SKU)', width: 22, value: (item) => item.sku },
@@ -17,6 +17,9 @@ const COLUMNS: { title: string; width: number; value: (item: ComponentItem) => s
   { title: 'Quantidade', width: 12, value: (item) => item.quantity },
   { title: 'Estoque mínimo', width: 15, value: (item) => item.minQuantity },
   { title: 'Local', width: 24, value: (item) => item.location },
+  { title: 'Peso (g)', width: 10, value: (item) => item.weightG },
+  { title: 'Preço (R$)', width: 11, value: (item) => item.price },
+  { title: 'Medidas', width: 22, value: (item) => item.dimensions },
   // Só para consulta: a importação ignora estas duas
   { title: 'Disponível', width: 11, value: (item) => item.available },
   { title: 'Emprestado', width: 11, value: (item) => item.onLoan },

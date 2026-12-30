@@ -1,6 +1,6 @@
 import type { Permission } from '@almox/shared';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
+import { check, index, integer, numeric, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['captain', 'member']);
 /** signup: confirma o e-mail e só então cria a conta. reset: define uma senha nova. */
@@ -123,6 +123,10 @@ export const components = pgTable(
     quantity: integer('quantity').notNull(),
     minQuantity: integer('min_quantity').notNull().default(0),
     location: varchar('location', { length: 40 }).notNull(),
+    // De uma unidade, e opcionais
+    weightG: numeric('weight_g', { precision: 12, scale: 2, mode: 'number' }),
+    price: numeric('price', { precision: 12, scale: 2, mode: 'number' }),
+    dimensions: varchar('dimensions', { length: 60 }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

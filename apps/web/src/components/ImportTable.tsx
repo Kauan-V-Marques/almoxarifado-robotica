@@ -36,7 +36,7 @@ export function ImportTable({ rows, stockNames, onChange, onRemove }: ImportTabl
 
   return (
     <div className="max-h-96 overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-      <table className="w-full min-w-[56rem] text-left">
+      <table className="w-full min-w-[76rem] text-left">
         <thead className="sticky top-0 z-10 bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-800">
           <tr>
             <th className="px-2 py-2">Linha</th>
@@ -45,6 +45,9 @@ export function ImportTable({ rows, stockNames, onChange, onRemove }: ImportTabl
             <th className="w-20 px-2 py-2">Qtd.</th>
             <th className="px-2 py-2">Categoria</th>
             <th className="px-2 py-2">Local</th>
+            <th className="w-20 px-2 py-2">Peso (g)</th>
+            <th className="w-24 px-2 py-2">Preço (R$)</th>
+            <th className="w-32 px-2 py-2">Medidas</th>
             <th className="px-2 py-2">Resultado</th>
             <th />
           </tr>
@@ -117,6 +120,31 @@ export function ImportTable({ rows, stockNames, onChange, onRemove }: ImportTabl
                     placeholder={row.status === 'update' || row.status === 'same' ? 'Manter o atual' : 'Não informado'}
                     value={row.location}
                     onChange={(event) => onChange(row.ref, { location: event.target.value })}
+                  />
+                </td>
+                <td className="px-2 py-1.5">
+                  <input
+                    className={field}
+                    aria-label={`Peso: ${row.ref}`}
+                    value={row.weight}
+                    onChange={(event) => onChange(row.ref, { weight: event.target.value })}
+                  />
+                </td>
+                <td className="px-2 py-1.5">
+                  <input
+                    className={field}
+                    aria-label={`Preço: ${row.ref}`}
+                    value={row.price}
+                    onChange={(event) => onChange(row.ref, { price: event.target.value })}
+                  />
+                </td>
+                <td className="px-2 py-1.5">
+                  <input
+                    className={field}
+                    maxLength={60}
+                    aria-label={`Medidas: ${row.ref}`}
+                    value={row.dimensions}
+                    onChange={(event) => onChange(row.ref, { dimensions: event.target.value })}
                   />
                 </td>
                 <td className="px-2 py-1.5">

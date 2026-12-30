@@ -5,7 +5,7 @@ import { normalizeName } from './normalize';
 
 export type ImportChange = Pick<
   ComponentItem,
-  'name' | 'sku' | 'category' | 'quantity' | 'minQuantity' | 'location'
+  'name' | 'sku' | 'category' | 'quantity' | 'minQuantity' | 'location' | 'weightG' | 'price' | 'dimensions'
 > & {
   /** Peça que já existe; undefined = nova */
   id?: number;
@@ -120,8 +120,11 @@ export function planImport(rows: ImportRow[], context: ImportContext): ImportPla
       quantity: row.quantity,
       minQuantity: row.minQuantity ?? current?.minQuantity ?? 0,
       location: row.location ?? current?.location ?? 'Não informado',
+      weightG: row.weightG ?? current?.weightG ?? null,
+      price: row.price ?? current?.price ?? null,
+      dimensions: row.dimensions ?? current?.dimensions ?? null,
     };
-    const fields = ['name', 'category', 'quantity', 'minQuantity', 'location'] as const;
+    const fields = ['name', 'category', 'quantity', 'minQuantity', 'location', 'weightG', 'price', 'dimensions'] as const;
     const same = current !== undefined && fields.every((field) => current[field] === change[field]);
     plan.rows.push({ ref: row.ref, action: same ? 'same' : current ? 'update' : 'create', sku });
     if (!same) plan.changes.push(change);

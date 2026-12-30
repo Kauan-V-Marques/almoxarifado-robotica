@@ -4,6 +4,8 @@ import {
   type ComponentInput,
   type ComponentItem,
   componentSchema,
+  formatPrice,
+  formatWeight,
   type LoanInput,
   loanSchema,
   type Stock,
@@ -36,6 +38,9 @@ interface ComponentFormProps {
   onDone: () => void;
 }
 
+/** O campo mostra "12,5", como a pessoa digita */
+const comma = (value: number | null) => (value === null ? '' : String(value).replace('.', ','));
+
 function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
   const save = useSaveComponent();
   const {
@@ -44,7 +49,7 @@ function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
     formState: { errors, isSubmitting },
   } = useForm<ComponentInput, unknown, z.output<typeof componentSchema>>({
     resolver: zodResolver(componentSchema),
-    defaultValues: item ?? { stockId: stockId ?? stocks[0]?.id, category: 'sensor', quantity: 1, minQuantity: 0 },
+    defaultValues: item ? { ...item, weightG: comma(item.weightG), price: comma(item.price) } : { stockId: stockId ?? stocks[0]?.id, category: 'sensor', quantity: 1, minQuantity: 0 },
   });
 
   const onSubmit = handleSubmit(async (data) => {
@@ -90,6 +95,14 @@ function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
         <Field label="Estoque mínimo" type="number" error={errors.minQuantity?.message} {...register('minQuantity')} />
       </div>
       <Field label="Onde fica guardado" error={errors.location?.message} {...register('location')} />
+      <fieldset className="grid grid-cols-2 gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        <legend className="pr-2 text-xs text-zinc-500">Opcional, de uma unidade</legend>
+        <Field label="Peso (g)" inputMode="decimal" placeholder="ex.: 12,5" error={errors.weightG?.message} {...register('weightG')} />
+        <Field label="Preço (R$)" inputMode="decimal" placeholder="ex.: 39,90" error={errors.price?.message} {...register('price')} />
+        <div className="col-span-2">
+          <Field label="Medidas" placeholder="ex.: 40 x 20 x 12 mm" error={errors.dimensions?.message} {...register('dimensions')} />
+        </div>
+      </fieldset>
       {save.error && <ErrorMessage>{(save.error as ApiRequestError).message}</ErrorMessage>}
       <Button type="submit" disabled={isSubmitting}>
         Salvar
@@ -256,7 +269,12 @@ export function ComponentsPage() {
                   <tr key={item.id}>
                     <td className="px-4 py-3">
                       <p className="font-medium">{item.name}</p>
-                      <p className="text-xs text-zinc-500">{item.sku}</p>
+                      <p className="flex flex-wrap gap-x-3 text-xs text-zinc-500">
+                        <span>{item.sku}</span>
+                        {item.weightG !== null && <span>{formatWeight(item.weightG)}</span>}
+                        {item.price !== null && <span>{formatPrice(item.price)}</span>}
+                        {item.dimensions && <span>{item.dimensions}</span>}
+                      </p>
                     </td>
                     <td className="px-4 py-3">{item.stockName}</td>
                     <td className="px-4 py-3">{CATEGORIES[item.category]}</td>

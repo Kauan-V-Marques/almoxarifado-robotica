@@ -12,6 +12,9 @@ const part = (over: Partial<ComponentItem>): ComponentItem => ({
   quantity: 10,
   minQuantity: 2,
   location: 'B2',
+  weightG: 10,
+  price: null,
+  dimensions: null,
   onLoan: 4,
   available: 6,
   lowStock: false,
@@ -33,7 +36,7 @@ describe('planImport', () => {
     const { rows, changes } = plan([{ stock: 'SUMO', name: 'motor  n20', quantity: 12 }]);
     expect(rows[0]).toMatchObject({ action: 'update', sku: 'MOT-N20' });
     expect(changes).toEqual([
-      { id: 1, stock: 'Sumô', name: 'motor  n20', sku: 'MOT-N20', category: 'motor', quantity: 12, minQuantity: 2, location: 'B2' },
+      { id: 1, stock: 'Sumô', name: 'motor  n20', sku: 'MOT-N20', category: 'motor', quantity: 12, minQuantity: 2, location: 'B2', weightG: 10, price: null, dimensions: null },
     ]);
   });
 
@@ -97,5 +100,11 @@ describe('planImport', () => {
     expect(skuFromName('Sensor de refletância QTR-8A', free)).toMatch(/^[A-Z0-9-]{3,20}$/);
     expect(skuFromName('Ø', free)).toMatch(/^[A-Z0-9-]{3,20}$/);
     expect(skuFromName('Bateria LiPo 2S 850 mAh nova', (s) => !s.endsWith('-12'))).toMatch(/^.{17}-12$/);
+  });
+
+  it('peso, preço e medidas: o que falta na planilha fica como está na peça', () => {
+    const { changes } = plan([{ price: 39.9, quantity: 10 }, { name: 'Roda', weightG: 5 }]);
+    expect(changes[0]).toMatchObject({ weightG: 10, price: 39.9, dimensions: null });
+    expect(changes[1]).toMatchObject({ weightG: 5, price: null });
   });
 });

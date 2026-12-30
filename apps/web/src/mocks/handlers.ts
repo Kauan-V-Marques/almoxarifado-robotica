@@ -56,15 +56,15 @@ export function resetMockData() {
   ];
   stocks = DEFAULT_STOCKS.map((name, index) => ({ id: index + 1, name }));
   components = [
-    { id: 1, name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', stockId: 2, category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1' },
-    { id: 2, name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', stockId: 1, category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1' },
-    { id: 3, name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', stockId: 2, category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2' },
-    { id: 4, name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', stockId: 1, category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1' },
-    { id: 5, name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', stockId: 1, category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1' },
-    { id: 6, name: 'Arduino Nano', sku: 'MCU-NANO', stockId: 1, category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1' },
-    { id: 7, name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', stockId: 5, category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas' },
-    { id: 8, name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', stockId: 5, category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3' },
-    { id: 9, name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', stockId: 1, category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada' },
+    { id: 1, name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', stockId: 2, category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1', weightG: 3.1, price: 89.9, dimensions: '75 x 13 x 3 mm' },
+    { id: 2, name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', stockId: 1, category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1', weightG: 8.5, price: 14.9, dimensions: '45 x 20 x 15 mm' },
+    { id: 3, name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', stockId: 2, category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2', weightG: 10, price: 39.9, dimensions: '26 x 12 x 10 mm' },
+    { id: 4, name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', stockId: 1, category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1', weightG: 2.5, price: 24.9, dimensions: '20 x 20 mm' },
+    { id: 5, name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', stockId: 1, category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1', weightG: 9.8, price: 44.9, dimensions: '52 x 28 x 13 mm' },
+    { id: 6, name: 'Arduino Nano', sku: 'MCU-NANO', stockId: 1, category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1', weightG: 7, price: 29.9, dimensions: '45 x 18 mm' },
+    { id: 7, name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', stockId: 5, category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas', weightG: 48, price: 79.9, dimensions: '56 x 30 x 16 mm' },
+    { id: 8, name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', stockId: 5, category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3', weightG: 12.5, price: 18, dimensions: '34 x 19 mm' },
+    { id: 9, name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', stockId: 1, category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada', weightG: null, price: null, dimensions: null },
   ];
   loans = [
     { id: 1, componentId: 5, userId: 2, quantity: 2, purpose: 'Seguidor de linha novo', borrowedAt: now - 3 * DAY, dueAt: now + 4 * DAY, returnedAt: null },
@@ -213,7 +213,7 @@ export const handlers = [
     if (!parsed.success) return validationError(parsed.error);
     if (!isVisible(request, parsed.data.stockId)) return error(404, 'Estoque não encontrado.');
     if (components.some((c) => c.sku === parsed.data.sku && c.stockId === parsed.data.stockId)) return error(409, 'Já existe um registro com esses dados.');
-    const created = { id: nextId++, ...parsed.data };
+    const created = { weightG: null, price: null, dimensions: null, ...parsed.data, id: nextId++ };
     components.push(created);
     return HttpResponse.json(toComponent(created), { status: 201 });
   }),
@@ -260,7 +260,7 @@ export const handlers = [
     if (parsed.data.quantity < out) {
       return error(422, `Há ${out} unidade(s) emprestada(s); a quantidade não pode ficar abaixo disso.`);
     }
-    components[index] = { id: Number(params.id), ...parsed.data };
+    components[index] = { ...components[index]!, ...parsed.data };
     return HttpResponse.json(toComponent(components[index]!));
   }),
 

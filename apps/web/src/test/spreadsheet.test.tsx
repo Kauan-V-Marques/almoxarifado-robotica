@@ -28,7 +28,10 @@ describe('títulos das colunas', () => {
     ['Código do componente', 'sku'],
     ['Tipo de peça', 'category'],
     ['Onde está guardado', 'location'],
-    ['Preço unitário', 'ignore'],
+    ['Preço unitário', 'price'],
+    ['Peso (kg)', 'weight'],
+    ['Dimensões', 'dimensions'],
+    ['Valor total', 'ignore'],
     ['Data da compra', 'ignore'],
     ['Motor N20', null],
     ['Lista de todos os itens que a equipe comprou', null],
@@ -49,9 +52,19 @@ describe('leitura da planilha', () => {
       [null, null, 1212, null, 'TOTAL', null],
     ]);
     expect(drafts).toEqual([
-      { ref: 'Linha 4', name: 'Motor N20', stock: 'Eletrônica', quantity: '12', sku: 'MOT-N20', category: '', minQuantity: '', location: 'B2' },
-      { ref: 'Linha 5', name: 'Parafuso M3', stock: 'Eletrônica', quantity: '1200', sku: '007', category: '', minQuantity: '', location: '' },
+      { ref: 'Linha 4', name: 'Motor N20', stock: 'Eletrônica', quantity: '12', sku: 'MOT-N20', category: '', minQuantity: '', location: 'B2', weight: '', price: '25,9', dimensions: '' },
+      { ref: 'Linha 5', name: 'Parafuso M3', stock: 'Eletrônica', quantity: '1200', sku: '007', category: '', minQuantity: '', location: '', weight: '', price: '3', dimensions: '' },
     ]);
+  });
+
+  it('lê peso, preço e medidas; "Valor" que não é dinheiro fica de fora', () => {
+    const drafts = read([['Peça', 'Qtd', 'Peso (kg)', 'Valor', 'Medidas'], ['Motor', 1, 0.0125, 'R$ 39,90', '26x12 mm'], ['Placa', 2, '30 g', 12.5, null]]);
+    expect(drafts[0]).toMatchObject({ name: 'Motor', weight: '12,5', price: '39,9', dimensions: '26x12 mm' });
+    expect(drafts[1]).toMatchObject({ weight: '30', price: '12,5' });
+    expect(toImportRow(drafts[0]!).row).toMatchObject({ weightG: 12.5, price: 39.9 });
+
+    const resistors = read([['Item', 'Valor', 'Qtd'], ['Resistor', '10k', 5], ['Resistor SMD', '4k7', 5]]);
+    expect(resistors[0]).toMatchObject({ name: 'Resistor', price: '', quantity: '5' });
   });
 
   it('sem cabeçalho nenhum, descobre pelo conteúdo', () => {

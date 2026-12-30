@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import pt from 'zod/v4/locales/pt.js';
 
+import { parsePrice, parseWeight } from './measures';
+
 // Mensagens padrão em português, para as regras sem mensagem própria
 z.config(pt());
 
@@ -118,6 +120,27 @@ export const memberUpdateSchema = z
   .refine((data) => Object.values(data).some((value) => value !== undefined), 'Nada para alterar');
 export type MemberUpdate = z.infer<typeof memberUpdateSchema>;
 
+// Um input de texto manda "", e campo vazio é "não sei" (null), nunca zero
+const parsedNumber = (parse: (text: string) => number | null, example: string, max: number) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .transform((value, ctx) => {
+      if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
+      const parsed = parse(typeof value === 'number' ? value.toFixed(2).replace('.', ',') : value);
+      if (parsed === null) ctx.addIssue({ code: 'custom', message: `Use um número, como ${example}` });
+      return parsed;
+    })
+    .pipe(z.number().min(0, 'Não pode ser negativo').max(max, 'Valor alto demais').nullable());
+
+export const weightSchema = parsedNumber(parseWeight, '25 ou 1,2 kg', 1_000_000);
+const priceSchema = parsedNumber(parsePrice, '12,90', 1_000_000);
+const dimensionsSchema = z
+  .string()
+  .trim()
+  .max(60, 'No máximo 60 caracteres')
+  .nullable()
+  .transform((text) => text || null);
+
 export const componentSchema = z.object({
   stockId: z.coerce.number('Escolha um estoque').int().positive('Escolha um estoque').max(MAX_ID),
   name: z.string().trim().min(2, 'Nome muito curto').max(80),
@@ -130,6 +153,10 @@ export const componentSchema = z.object({
   quantity: z.coerce.number().int('Use um número inteiro').min(0, 'Não pode ser negativo').max(10_000),
   minQuantity: z.coerce.number().int('Use um número inteiro').min(0, 'Não pode ser negativo').max(10_000),
   location: z.string().trim().min(1, 'Informe onde fica guardado').max(40),
+  // Opcionais: quem não manda o campo deixa como está; mandar vazio apaga
+  weightG: weightSchema.optional(),
+  price: priceSchema.optional(),
+  dimensions: dimensionsSchema.optional(),
 });
 export type ComponentInput = z.input<typeof componentSchema>;
 
@@ -177,6 +204,12 @@ export interface ComponentItem {
   quantity: number;
   minQuantity: number;
   location: string;
+  /** Peso de uma unidade, em gramas */
+  weightG: number | null;
+  /** Preço de uma unidade, em reais */
+  price: number | null;
+  /** Texto livre: "40 x 20 x 12 mm" */
+  dimensions: string | null;
   onLoan: number;
   available: number;
   lowStock: boolean;
@@ -223,6 +256,9 @@ export const importRowSchema = z.object({
   category: componentSchema.shape.category.optional(),
   minQuantity: componentSchema.shape.minQuantity.optional(),
   location: componentSchema.shape.location.optional(),
+  weightG: componentSchema.shape.weightG,
+  price: componentSchema.shape.price,
+  dimensions: componentSchema.shape.dimensions,
 });
 export type ImportRow = z.infer<typeof importRowSchema>;
 
@@ -248,6 +284,9 @@ const FIELD_NAMES: Record<string, string> = {
   quantity: 'Quantidade',
   minQuantity: 'Estoque mínimo',
   location: 'Onde fica guardado',
+  weightG: 'Peso',
+  price: 'Preço',
+  dimensions: 'Medidas',
   purpose: 'Para que vai usar',
   days: 'Prazo (dias)',
   email: 'E-mail',
@@ -266,4 +305,5 @@ export function describeError({ error, details = {} }: ApiError): string {
 
 export { guessCategory } from './guess-category';
 export { type ImportContext, type ImportPlan, planImport, skuFromName } from './import';
+export { formatPrice, formatWeight, parseDecimal, parsePrice, parseWeight } from './measures';
 export { normalizeName } from './normalize';

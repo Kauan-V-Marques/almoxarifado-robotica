@@ -1,6 +1,6 @@
 // Descobre o que é cada coluna de uma planilha que não segue modelo nenhum: primeiro pelo título
 // (com sinônimos, abreviações e erros de digitação) e, no que sobrar, pelo conteúdo.
-import { CATEGORIES, type Category, normalizeName } from '@almox/shared';
+import { CATEGORIES, type Category, normalizeName, parsePrice, parseWeight } from '@almox/shared';
 
 export type CellValue = string | number | boolean | Date | null;
 export interface Sheet {
@@ -16,6 +16,9 @@ export const COLUMN_LABELS = {
   sku: 'Código',
   location: 'Local',
   minQuantity: 'Estoque mínimo',
+  weight: 'Peso',
+  price: 'Preço',
+  dimensions: 'Medidas',
 } as const;
 export type Column = keyof typeof COLUMN_LABELS;
 export const columnKeys = Object.keys(COLUMN_LABELS) as Column[];
@@ -31,7 +34,10 @@ export interface Layout {
  * é código, "Quantidade mínima" é mínimo e "Qtd em estoque" é quantidade.
  */
 const TITLES: [Column | 'ignore', string[]][] = [
-  ['ignore', ['preco', 'valor', 'custo', 'data', 'link', 'url', 'site', 'fornecedor', 'loja', 'marca', 'fabricante', 'obs', 'observacao', 'observacoes', 'responsavel', 'disponivel', 'emprestado', 'comprar', 'falta', 'faltando', 'foto', 'imagem', 'status']],
+  ['ignore', ['peso total', 'preco total', 'valor total', 'custo total', 'data', 'link', 'url', 'site', 'fornecedor', 'loja', 'marca', 'fabricante', 'obs', 'observacao', 'observacoes', 'responsavel', 'disponivel', 'emprestado', 'comprar', 'falta', 'faltando', 'foto', 'imagem', 'status']],
+  ['weight', ['peso', 'massa', 'gramas']],
+  ['price', ['preco', 'valor', 'custo']],
+  ['dimensions', ['medida', 'medidas', 'dimensao', 'dimensoes', 'tamanho']],
   ['minQuantity', ['minimo', 'minima', 'min']],
   ['sku', ['codigo', 'cod', 'sku', 'referencia', 'ref', 'patrimonio', 'part number', 'pn']],
   ['category', ['categoria', 'tipo', 'classe', 'grupo', 'familia']],
@@ -90,6 +96,16 @@ export function toNumber(cell: CellValue | undefined): number | null {
   return match ? Number(match[1]!.replaceAll('.', '') + (match[2]?.replace(',', '.') ?? '')) : null;
 }
 
+/** Em gramas. `unit` vale para o número sozinho e vem do título: "Peso (kg)" */
+export function toWeight(cell: CellValue | undefined, unit = 'g'): number | null {
+  if (typeof cell === 'number') return parseWeight(`${cell.toFixed(4).replace('.', ',')} ${unit}`);
+  const text = textOf(cell);
+  return parseWeight(/\d$/.test(text) ? `${text} ${unit}` : text);
+}
+
+export const toPrice = (cell: CellValue | undefined) =>
+  typeof cell === 'number' ? Math.round(cell * 100) / 100 : parsePrice(textOf(cell));
+
 const categories = new Map<string, Category>(
   (Object.entries(CATEGORIES) as [Category, string][]).flatMap(([key, label]): [string, Category][] => [
     [key, key],
@@ -117,6 +133,8 @@ function profile(data: CellValue[][], position: number, stockNames: Set<string>)
     filled: cells.length,
     number: share((cell) => toNumber(cell) !== null),
     integer: share((cell) => Number.isInteger(toNumber(cell))),
+    weight: share((cell) => toWeight(cell) !== null),
+    price: share((cell) => toPrice(cell) !== null),
     // 1, 2, 3...: é o número da linha, e não uma quantidade
     sequence: cells.length >= 3 && numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1),
     stock: share((cell) => stockNames.has(normalizeName(textOf(cell)))),
@@ -165,11 +183,16 @@ export function detectLayout(data: CellValue[][], stockNames: string[]): Layout 
     name: (position) => profiles[position]!.number < 0.5,
     quantity: (position) => profiles[position]!.filled === 0 || (profiles[position]!.number >= 0.5 && !profiles[position]!.sequence),
     stock: (position) => profiles[position]!.number < 0.5,
+    weight: (position) => profiles[position]!.weight >= 0.5,
+    // "Valor" numa lista de resistores é 10k, e não dinheiro
+    price: (position) => profiles[position]!.price >= 0.5,
   };
   for (const column of columnKeys) {
     const position = titles.findIndex((title, i) => title === column && free.has(i) && (fits[column]?.(i) ?? true));
     if (position >= 0) take(column, position);
   }
+  // Uma coluna com título de peso ou preço nunca é o nome nem a quantidade
+  for (const [position, title] of titles.entries()) if (title === 'weight' || title === 'price') free.delete(position);
   // Título de quantidade com quase nada preenchido ainda é a quantidade
   if (columns.quantity === undefined) {
     const position = titles.findIndex((title, i) => title === 'quantity' && free.has(i) && !profiles[i]!.sequence);

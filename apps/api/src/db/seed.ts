@@ -40,14 +40,14 @@ export async function seed(db: Database) {
   const items = await db
     .insert(components)
     .values([
-      { name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', stockId: stock('Seguidor de linha'), category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1' },
-      { name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', stockId: stock('Eletrônica'), category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1' },
-      { name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', stockId: stock('Seguidor de linha'), category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2' },
-      { name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', stockId: stock('Eletrônica'), category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1' },
-      { name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', stockId: stock('Eletrônica'), category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1' },
-      { name: 'Arduino Nano', sku: 'MCU-NANO', stockId: stock('Eletrônica'), category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1' },
-      { name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', stockId: stock('Sumô'), category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas' },
-      { name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', stockId: stock('Sumô'), category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3' },
+      { name: 'Sensor de refletância QTR-8A', sku: 'SEN-QTR8A', stockId: stock('Seguidor de linha'), category: 'sensor', quantity: 6, minQuantity: 2, location: 'Gaveta A1', weightG: 3.1, price: 89.9, dimensions: '75 x 13 x 3 mm' },
+      { name: 'Sensor ultrassônico HC-SR04', sku: 'SEN-HCSR04', stockId: stock('Eletrônica'), category: 'sensor', quantity: 10, minQuantity: 4, location: 'Gaveta A1', weightG: 8.5, price: 14.9, dimensions: '45 x 20 x 15 mm' },
+      { name: 'Motor N20 1000 rpm', sku: 'MOT-N20-1K', stockId: stock('Seguidor de linha'), category: 'motor', quantity: 12, minQuantity: 4, location: 'Gaveta B2', weightG: 10, price: 39.9, dimensions: '26 x 12 x 10 mm' },
+      { name: 'Ponte H TB6612FNG', sku: 'DRV-TB6612', stockId: stock('Eletrônica'), category: 'eletronica', quantity: 5, minQuantity: 2, location: 'Gaveta C1', weightG: 2.5, price: 24.9, dimensions: '20 x 20 mm' },
+      { name: 'ESP32 DevKit V1', sku: 'MCU-ESP32', stockId: stock('Eletrônica'), category: 'controlador', quantity: 4, minQuantity: 2, location: 'Armário 1', weightG: 9.8, price: 44.9, dimensions: '52 x 28 x 13 mm' },
+      { name: 'Arduino Nano', sku: 'MCU-NANO', stockId: stock('Eletrônica'), category: 'controlador', quantity: 6, minQuantity: 2, location: 'Armário 1', weightG: 7, price: 29.9, dimensions: '45 x 18 mm' },
+      { name: 'Bateria LiPo 2S 850 mAh', sku: 'BAT-2S-850', stockId: stock('Sumô'), category: 'bateria', quantity: 4, minQuantity: 3, location: 'Caixa antichamas', weightG: 48, price: 79.9, dimensions: '56 x 30 x 16 mm' },
+      { name: 'Roda de silicone 34 mm', sku: 'MEC-RODA34', stockId: stock('Sumô'), category: 'mecanica', quantity: 16, minQuantity: 4, location: 'Gaveta D3', weightG: 12.5, price: 18, dimensions: '34 x 19 mm' },
       { name: 'Ferro de solda 60 W', sku: 'FER-SOLDA60', stockId: stock('Eletrônica'), category: 'ferramenta', quantity: 3, minQuantity: 1, location: 'Bancada' },
     ])
     .returning();

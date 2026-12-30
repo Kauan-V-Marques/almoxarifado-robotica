@@ -26,8 +26,10 @@ describe('componentes', () => {
     await user.clear(within(dialog).getByLabelText('Quantidade'));
     await user.type(within(dialog).getByLabelText('Quantidade'), '8');
     await user.type(within(dialog).getByLabelText('Onde fica guardado'), 'Gaveta B3');
+    await user.type(within(dialog).getByLabelText('Peso (g)'), '13,4');
     await user.click(within(dialog).getByRole('button', { name: 'Salvar' }));
 
+    expect(await screen.findByText('13,4 g')).toBeInTheDocument();
     expect(await screen.findByText('MOT-MG90S')).toBeInTheDocument();
     expect(within(row('Servo MG90S')).getByText('Combate')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

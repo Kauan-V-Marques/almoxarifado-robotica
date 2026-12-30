@@ -47,6 +47,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
   - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
   - a **member** borrows and returns only their own items
 - **Accounts:** sign in with Google, or create an account with e-mail confirmation; password reset by e-mail
+- **Weight, price and size:** optional on every component, typed the Brazilian way (`1,2 kg`, `R$ 39,90`), imported from and exported to Excel
 - **Stock:** available = total minus what is currently on loan, with a minimum-stock alert
 - **Loans:** due date, purpose and automatic overdue flag
 - **Dashboard:** totals, items to restock, the user's open loans and the team's overdue loans
@@ -215,9 +216,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-220 tests in total; every API test file creates and drops its own database.
+237 tests in total; every API test file creates and drops its own database.
 
-**API (106 tests, real PostgreSQL):**
+**API (107 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -237,7 +238,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (71 tests, MSW mocking the API):**
+**Front-end (75 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
@@ -245,7 +246,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - silent renewal of an expired access token
 - HTTP client errors: no connection, HTML error pages (502), error bodies without a message
 
-**Shared code (43 tests):** normalisation and limits of every form, and what the import does with each row.
+**Shared code (55 tests):** normalisation and limits of every form, and what the import does with each row.
 
 GitHub Actions runs lint, type checks, tests (with PostgreSQL 18) and the build, builds the Docker images, boots the single-container image against PostgreSQL (site, SPA route and a real login) and publishes the demo to GitHub Pages.
 
@@ -289,7 +290,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
 - Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 220 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 237 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

@@ -1,7 +1,7 @@
 // Transforma as abas da planilha em rascunhos de peça, que a pessoa completa na tela antes de importar.
 import { type Category, type ImportRow, importRowSchema, normalizeName } from '@almox/shared';
 
-import { type CellValue, type Column, type Layout, type Sheet, textOf, toCategory, toNumber } from './columns';
+import { type CellValue, type Column, type Layout, type Sheet, textOf, toCategory, toNumber, toPrice, toWeight } from './columns';
 
 export type { Sheet } from './columns';
 
@@ -16,6 +16,10 @@ export interface Draft {
   category: Category | '';
   minQuantity: string;
   location: string;
+  /** Em gramas */
+  weight: string;
+  price: string;
+  dimensions: string;
 }
 
 export interface ReadOptions {
@@ -45,12 +49,16 @@ function toSku(cell: CellValue | undefined): string {
   return sku.length < 3 ? '' : sku;
 }
 
+const decimal = (value: number | null) => (value === null ? '' : String(value).replace('.', ','));
+
 export function readDrafts(sheets: Sheet[], options: ReadOptions): Draft[] {
   const known = new Map(options.stockNames.map((name) => [normalizeName(name), name]));
   const readable = sheets.filter(({ sheet }) => options.layouts[sheet]);
 
   return readable.flatMap(({ sheet, data }) => {
     const { headerIndex, columns } = options.layouts[sheet]!;
+    const weightTitle = headerIndex < 0 || columns.weight === undefined ? '' : textOf(data[headerIndex]![columns.weight]);
+    const weightUnit = /\b(kg|quilos?)\b/i.test(weightTitle) ? 'kg' : 'g';
     let sectionStock = options.stockFromSheetName ? sheet.trim() : options.defaultStock;
 
     return data.slice(headerIndex + 1).flatMap((cells, offset): Draft[] => {
@@ -79,6 +87,9 @@ export function readDrafts(sheets: Sheet[], options: ReadOptions): Draft[] {
           category: toCategory(cell('category')) ?? '',
           minQuantity: String(toNumber(cell('minQuantity')) ?? ''),
           location: textOf(cell('location')),
+          weight: decimal(toWeight(cell('weight'), weightUnit)),
+          price: decimal(toPrice(cell('price'))),
+          dimensions: textOf(cell('dimensions')),
         },
       ];
     });
@@ -98,6 +109,9 @@ export function toImportRow(draft: Draft): { row: ImportRow; error?: undefined }
     category: draft.category || undefined,
     minQuantity: draft.minQuantity || undefined,
     location: draft.location.trim() || undefined,
+    weightG: draft.weight.trim() || undefined,
+    price: draft.price.trim() || undefined,
+    dimensions: draft.dimensions.trim() || undefined,
   });
   return result.success ? { row: result.data } : { error: result.error.issues.map((issue) => issue.message).join('; ') };
 }

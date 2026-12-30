@@ -297,3 +297,17 @@ describe('membros', () => {
     expect((await ctx.app.inject({ method: 'GET', url: '/api/members', headers: ana.auth })).statusCode).toBe(403);
   });
 });
+
+describe('peso, preço e medidas', () => {
+  it('são opcionais: omitir mantém, vazio apaga', async () => {
+    const headers = (await login(ctx.app, CAPTAIN)).auth;
+    const base = { stockId: await ctx.stockId('Combate'), name: 'Lâmina', sku: 'LAMINA', category: 'mecanica', quantity: 1, minQuantity: 0, location: 'B1' };
+    const send = (method: 'POST' | 'PUT', url: string, payload: object) => ctx.app.inject({ method, url, headers, payload });
+
+    const created = (await send('POST', '/api/components', { ...base, weightG: '180,5', price: 45 })).json();
+    expect(created).toMatchObject({ weightG: 180.5, price: 45, dimensions: null });
+    const url = `/api/components/${created.id}`;
+    expect((await send('PUT', url, { ...base, dimensions: '90 x 30 mm' })).json()).toMatchObject({ weightG: 180.5, price: 45, dimensions: '90 x 30 mm' });
+    expect((await send('PUT', url, { ...base, weightG: '' })).json()).toMatchObject({ weightG: null, price: 45 });
+  });
+});
