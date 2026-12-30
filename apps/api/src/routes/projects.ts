@@ -21,31 +21,20 @@ import {
   type StorageUsage,
   withShortages,
 } from '@almox/shared';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import type { Database } from '../db/client.js';
 import { components, fileChunks, projectFiles, projectItems, projects, stocks, users } from '../db/schema.js';
 import { businessRule, conflict, forbidden, HttpError, notFound } from '../errors.js';
+import { ensureSpace, imageType, megabytes, usedBytes } from '../files.js';
 import { visibleStocks } from './visible-stocks.js';
 
 const idParam = z.object({ id: idSchema });
 const childParam = z.object({ id: idSchema, childId: idSchema });
 
 const CHUNK = 1024 * 1024;
-/** Serializa quem está gravando arquivo, para dois envios juntos não passarem do espaço */
-const FILES_LOCK_KEY = 727_002;
-
-const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
-
-/** Tipo da imagem pelos primeiros bytes: o nome e o Content-Type são o que a pessoa quiser escrever */
-export function imageType(head: Buffer): 'jpg' | 'png' | 'webp' | null {
-  if (head.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'jpg';
-  if (head.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'png';
-  if (head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP') return 'webp';
-  return null;
-}
 
 const VIEW_TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', stl: 'model/stl' };
 
@@ -145,10 +134,7 @@ export function projectRoutes(db: Database, quotaBytes: number) {
     if (!project) throw notFound('Projeto');
     return project;
   };
-  const usage = async (): Promise<StorageUsage> => {
-    const [row] = await db.select({ used: sql<number>`coalesce(sum(${projectFiles.size}), 0)::float8` }).from(projectFiles);
-    return { usedBytes: row!.used, limitBytes: quotaBytes };
-  };
+  const usage = async (): Promise<StorageUsage> => ({ usedBytes: await usedBytes(db), limitBytes: quotaBytes });
   const findFile = async (request: FastifyRequest) => {
     const { id, childId } = childParam.parse(request.params);
     const [file] = await db
@@ -281,20 +267,11 @@ export function projectRoutes(db: Database, quotaBytes: number) {
           if (isImage && !type) throw businessRule('A foto precisa ser JPG, PNG ou WebP.');
 
           await db.transaction(async (tx) => {
-            await tx.execute(sql`select pg_advisory_xact_lock(${FILES_LOCK_KEY})`);
             // A foto nova toma o lugar da antiga
             if (isImage) {
               await tx.delete(projectFiles).where(and(eq(projectFiles.projectId, id), eq(projectFiles.kind, 'image')));
             }
-            const [row] = await tx
-              .select({ used: sql<number>`coalesce(sum(${projectFiles.size}), 0)::float8` })
-              .from(projectFiles);
-            if (row!.used + size > quotaBytes) {
-              throw new HttpError(
-                413,
-                `Acabou o espaço para arquivos (${megabytes(row!.used)} de ${megabytes(quotaBytes)}). Apague arquivos antigos de algum projeto.`,
-              );
-            }
+            await ensureSpace(tx, size, quotaBytes);
             const [file] = await tx
               .insert(projectFiles)
               .values({

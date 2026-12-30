@@ -15,6 +15,7 @@ const part = (over: Partial<ComponentItem>): ComponentItem => ({
   weightG: 10,
   price: null,
   dimensions: null,
+  photoId: null,
   onLoan: 4,
   available: 6,
   lowStock: false,

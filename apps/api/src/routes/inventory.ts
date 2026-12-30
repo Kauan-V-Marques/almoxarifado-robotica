@@ -29,7 +29,9 @@ const onLoan = sql<number>`coalesce((
    where l.component_id = "components"."id" and l.returned_at is null
 ), 0)::int`;
 
-type ComponentRow = typeof components.$inferSelect & { onLoan: number; stockName: string };
+const photoId = sql<number | null>`(select p.id from component_photos p where p.component_id = "components"."id")`;
+
+type ComponentRow = typeof components.$inferSelect & { onLoan: number; photoId: number | null; stockName: string };
 
 function toComponent(row: ComponentRow): ComponentItem {
   const available = row.quantity - row.onLoan;
@@ -46,6 +48,7 @@ function toComponent(row: ComponentRow): ComponentItem {
     weightG: row.weightG,
     price: row.price,
     dimensions: row.dimensions,
+    photoId: row.photoId,
     onLoan: row.onLoan,
     available,
     lowStock: available <= row.minQuantity,
@@ -61,6 +64,7 @@ export function escapeLike(term: string): string {
 }
 
 interface ComponentFilter {
+  id?: number;
   search?: string;
   category?: Category;
   stockId?: number;
@@ -70,6 +74,7 @@ interface ComponentFilter {
 
 export async function listComponents(db: Pick<Database, 'select'>, filter: ComponentFilter = {}) {
   const conditions: SQL[] = [];
+  if (filter.id) conditions.push(eq(components.id, filter.id));
   if (filter.visible) conditions.push(inArray(components.stockId, filter.visible));
   if (filter.search) {
     const term = `%${escapeLike(filter.search)}%`;
@@ -79,7 +84,7 @@ export async function listComponents(db: Pick<Database, 'select'>, filter: Compo
   if (filter.category) conditions.push(eq(components.category, filter.category));
 
   const rows = await db
-    .select({ ...getTableColumns(components), onLoan, stockName: stocks.name })
+    .select({ ...getTableColumns(components), onLoan, photoId, stockName: stocks.name })
     .from(components)
     .innerJoin(stocks, eq(stocks.id, components.stockId))
     .where(and(...conditions))
@@ -94,8 +99,8 @@ export async function listComponents(db: Pick<Database, 'select'>, filter: Compo
 async function lockComponent(tx: Pick<Database, 'select'>, id: number, visible?: number[]) {
   const [component] = await tx.select().from(components).where(eq(components.id, id)).for('update');
   if (!component || (visible && !visible.includes(component.stockId))) throw notFound('Componente');
-  const [loaned] = await tx.select({ onLoan }).from(components).where(eq(components.id, id));
-  return { ...component, onLoan: loaned!.onLoan };
+  const [loaned] = await tx.select({ onLoan, photoId }).from(components).where(eq(components.id, id));
+  return { ...component, ...loaned! };
 }
 
 /** Estoque que não existe e estoque que a pessoa não pode ver dão a mesma resposta. */
@@ -165,7 +170,7 @@ export function inventoryRoutes(db: Database) {
       const data = componentSchema.parse(request.body);
       const stockName = await findStockName(db, data.stockId, await visibleStocks(db, request.user));
       const [created] = await db.insert(components).values(data).returning();
-      return reply.status(201).send(toComponent({ ...created!, onLoan: 0, stockName }));
+      return reply.status(201).send(toComponent({ ...created!, onLoan: 0, photoId: null, stockName }));
     });
 
     app.put('/components/:id', { onRequest: [app.requirePermission('editComponents')] }, async (request) => {
@@ -180,7 +185,7 @@ export function inventoryRoutes(db: Database) {
           throw businessRule(`Há ${current.onLoan} unidade(s) emprestada(s); a quantidade não pode ficar abaixo disso.`);
         }
         const [updated] = await tx.update(components).set(data).where(eq(components.id, id)).returning();
-        return toComponent({ ...updated!, onLoan: current.onLoan, stockName });
+        return toComponent({ ...updated!, onLoan: current.onLoan, photoId: current.photoId, stockName });
       });
     });
 

@@ -81,6 +81,26 @@ export function useSaveComponent() {
   });
 }
 
+export function useSavePhoto() {
+  const invalidate = useInvalidateInventory();
+  return useMutation({
+    /** `photo` null tira a foto */
+    mutationFn: ({ id, photo }: { id: number; photo: Blob | null }) =>
+      photo
+        ? upload<ComponentItem>(`/api/components/${id}/photo`, photo, 'PUT')
+        : api<ComponentItem>(`/api/components/${id}/photo`, { method: 'DELETE' }),
+    onSuccess: invalidate,
+  });
+}
+
+export const usePhoto = (componentId: number, photoId: number | null, enabled = true) =>
+  useQuery({
+    queryKey: ['photo', photoId],
+    queryFn: () => getBlob(`/api/components/${componentId}/photo/${photoId}`),
+    enabled: enabled && photoId !== null,
+    staleTime: Infinity,
+  });
+
 /** O que aconteceria com cada linha, sem gravar; confere de novo quando as linhas mudam */
 export const useImportPreview = (rows: ImportRow[]) =>
   useQuery({

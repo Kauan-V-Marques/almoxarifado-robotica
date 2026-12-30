@@ -1,31 +1,22 @@
 import { isStl, type Project, type ProjectInput, projectSchema } from '@almox/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ImagePlus, Upload } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
+import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { messageOf } from '../api/errors';
-import { useSaveProject, useUploadFile } from '../api/queries';
+import { useFileView, useSaveProject, useUploadFile } from '../api/queries';
+import { PhotoField } from '../components/PhotoField';
 import { Button, ErrorMessage, Field, Modal } from '../components/ui';
-import { shrinkPhoto } from './photo';
 import { ACCEPT, refusal } from './ProjectFiles';
-
-function PhotoPreview({ photo }: { photo: Blob }) {
-  const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(photo);
-    if (image.current) image.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
-  return <img ref={image} alt="Foto escolhida" className="h-40 w-full object-cover" />;
-}
 
 /** Cadastra ou edita. Grava o projeto primeiro e depois envia a foto e os arquivos. */
 export function ProjectForm({ project, onClose, onSaved }: { project?: Project; onClose: () => void; onSaved: (id: number) => void }) {
   const save = useSaveProject();
   const upload = useUploadFile();
   const descriptionId = useId();
+  const { data: current } = useFileView(project?.id ?? 0, project?.imageId ?? null);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
@@ -45,15 +36,6 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
     },
   });
 
-  const choosePhoto = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      setPhoto(await shrinkPhoto(file));
-      setError(null);
-    } catch {
-      setError('Não consegui abrir esta foto. Use JPG, PNG ou WebP.');
-    }
-  };
   const chooseFiles = (chosen: File[]) => {
     const refused = chosen.map(refusal).filter((reason) => reason !== null);
     setError(refused.length > 0 ? refused.join('\n') : null);
@@ -92,22 +74,7 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
   return (
     <Modal title={project ? `Editar ${project.name}` : 'Novo projeto'} onClose={onClose}>
       <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
-        <label className={`${picker} ${photo ? '' : 'h-24'}`}>
-          {photo ? (
-            <PhotoPreview photo={photo} />
-          ) : (
-            <>
-              <ImagePlus size={18} /> {project?.imageId != null ? 'Trocar a foto' : 'Foto do projeto'}
-            </>
-          )}
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            aria-label="Foto do projeto"
-            onChange={(event) => void choosePhoto(event.target.files?.[0])}
-          />
-        </label>
+        <PhotoField label="Foto do projeto" photo={photo ?? current ?? null} onChange={setPhoto} />
         <Field label="Nome" placeholder="ex.: Trovão" error={errors.name?.message} {...register('name')} />
         <div className="flex flex-col gap-1">
           <label htmlFor={descriptionId} className="text-sm font-medium text-zinc-700 dark:text-zinc-300">

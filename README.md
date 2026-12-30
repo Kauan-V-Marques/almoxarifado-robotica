@@ -49,6 +49,7 @@ The UI is in Portuguese (the team's language); code, API and docs are in English
   - the **captain** registers components and stockrooms, sees everyone's loans, and manages accounts (promote, demote, block, delete, assign to categories)
   - a **member** borrows and returns only their own items
 - **Accounts:** sign in with Google, or create an account with e-mail confirmation; password reset by e-mail
+- **Photo:** optional on every component, taken or chosen on the phone, reduced in the browser and downloaded only when its row is on screen
 - **Weight, price and size:** optional on every component, typed the Brazilian way (`1,2 kg`, `R$ 39,90`), imported from and exported to Excel
 - **Projects:** each robot has a page with its photo, a weight and cost chart, its parts and its files
   - parts come from the stock (their weight and price too) or are typed in with an estimated weight, such as printed plastic; the total is compared with the weight limit of the category
@@ -131,6 +132,8 @@ All routes except auth and health require `Authorization: Bearer <access token>`
 | `POST` `PUT` `DELETE` | `/api/stocks[/:id]` | `manageStocks` | only an empty stockroom can be deleted |
 | `GET` | `/api/components?search=&category=&stockId=` | signed in | available and on-loan quantities computed in SQL |
 | `POST` `PUT` `DELETE` | `/api/components[/:id]` | `createComponents` · `editComponents` · captain | quantity cannot drop below what is on loan; components with loan history cannot be deleted |
+| `GET` | `/api/components/:id/photo/:photoId` | signed in | same stockroom rule as the component |
+| `PUT` `DELETE` | `/api/components/:id/photo` | `editComponents` | JPG, PNG or WebP; `createComponents` may add the first photo |
 | `POST` | `/api/components/import` | `createComponents` or `editComponents` | up to 2,000 rows; `dryRun: true` returns what each row would do without saving |
 | `GET` | `/api/loans?status=open\|returned\|overdue&mine=` | signed in | only your own without `viewAllLoans` |
 | `GET` | `/api/loans/:id` | owner or `viewAllLoans` | `403` for other members, `404` if missing |
@@ -221,7 +224,7 @@ The API validates its environment at startup and exits with a message naming eac
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(unset)* | turn on Google sign-in; redirect URI `<APP_URL>/api/auth/google/callback` |
 | `BREVO_API_KEY` / `MAIL_FROM` | *(unset)* | turn on sign-up and password reset by e-mail |
 | `EMAIL_RATE_LIMIT` | `20` | sign-up and password reset requests per hour per client IP |
-| `FILES_QUOTA_MB` | `350` | total space for project files, which are kept in PostgreSQL (free hosting has no permanent disk) |
+| `FILES_QUOTA_MB` | `350` | total space for project files and component photos, which are kept in PostgreSQL (free hosting has no permanent disk) |
 | `NODE_ENV` | `development` | `production` enables secure cookies and logs only warnings and errors |
 | `VITE_API_URL` | *(same origin)* | front-end build: API base URL |
 
@@ -231,9 +234,9 @@ The API validates its environment at startup and exits with a message naming eac
 npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_URL)
 ```
 
-272 tests in total; every API test file creates and drops its own database.
+277 tests in total; every API test file creates and drops its own database.
 
-**API (118 tests, real PostgreSQL):**
+**API (121 tests, real PostgreSQL):**
 - login, validation and the same message for wrong e-mail or password
 - sign-up, e-mail confirmation, password reset, single-use and expired links
 - Google sign-in against a fake Google: forged state, wrong audience, expired token, account linking
@@ -254,7 +257,7 @@ npm test          # needs PostgreSQL: docker compose up -d db (or TEST_DATABASE_
 - environment parsing (defaults, empty values, invalid port/URL/boolean)
 - serving the web build: SPA fallback, cache headers for `/assets/`, 404 for missing files and JSON 404 for unknown `/api` routes
 
-**Front-end (87 tests, MSW mocking the API):**
+**Front-end (89 tests, MSW mocking the API):**
 - sign-up, confirmation and password reset screens
 - login form validation and server errors, redirect to the requested page, protected routes
 - registering, searching and borrowing components, managing stockrooms and accounts
@@ -307,7 +310,7 @@ Sistema web **full stack em TypeScript** (React + Fastify + PostgreSQL) para con
 - Vários estoques (eletrônica, sumô, combate...) e tela de contas para o capitão promover, bloquear, apagar e separar a equipe por categoria
 - Importação inteligente de planilhas do Excel: descobre as colunas sozinha, mostra o que falta e deixa completar na tela; também exporta
 - Permissões por membro, definidas pelos capitães
-- 272 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
+- 277 testes (API com PostgreSQL de verdade, front com Testing Library + MSW), imagens Docker, CI e demonstração no GitHub Pages com a API simulada no navegador
 - Deploy gratuito da versão completa: imagem única (a API também serve o site) + Blueprint do Render com PostgreSQL no Neon
 
 </details>

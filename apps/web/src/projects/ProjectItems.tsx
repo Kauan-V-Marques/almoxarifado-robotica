@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 
 import { messageOf } from '../api/errors';
 import { useAddItem, useComponents, useRemoveItem, useUpdateItem } from '../api/queries';
+import { ComponentPhoto } from '../components/ComponentPhoto';
 import { FilterChips } from '../components/FilterChips';
 import { showToast } from '../components/toast';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
@@ -53,6 +54,7 @@ function FromStock({ project, onDone }: { project: Project; onDone: () => void }
               checked={chosen === option.id}
               onChange={() => setChosen(option.id)}
             />
+            <ComponentPhoto item={option} className="size-10" />
             <span className="flex-1">
               <span className="block font-medium">{option.name}</span>
               <span className="text-xs text-zinc-500">{option.stockName}</span>

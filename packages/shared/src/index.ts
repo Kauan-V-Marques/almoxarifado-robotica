@@ -201,6 +201,8 @@ export interface ComponentItem {
   price: number | null;
   /** Texto livre: "40 x 20 x 12 mm" */
   dimensions: string | null;
+  /** null = sem foto; muda quando a foto é trocada */
+  photoId: number | null;
   onLoan: number;
   available: number;
   lowStock: boolean;

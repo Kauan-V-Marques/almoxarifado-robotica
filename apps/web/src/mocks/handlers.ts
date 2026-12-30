@@ -37,7 +37,7 @@ const DAY = 86_400_000;
 const PASSWORD = 'robotica123';
 const SESSION_KEY = 'almox-demo-session';
 
-type StoredComponent = Omit<ComponentItem, 'onLoan' | 'available' | 'lowStock' | 'stockName'>;
+type StoredComponent = Omit<ComponentItem, 'onLoan' | 'available' | 'lowStock' | 'stockName' | 'photoId'>;
 interface StoredLoan {
   id: number;
   componentId: number;
@@ -52,6 +52,7 @@ interface StoredLoan {
 let users: (User & { password: string; blocked?: boolean; stockIds?: number[] })[] = [];
 let stocks: { id: number; name: string }[] = [];
 let components: StoredComponent[] = [];
+let photos: { id: number; componentId: number; data: ArrayBuffer }[] = [];
 let loans: StoredLoan[] = [];
 type StoredProject = Pick<Project, 'id' | 'name' | 'description' | 'weightLimitG' | 'createdBy' | 'createdAt'>;
 interface StoredItem {
@@ -71,6 +72,7 @@ let nextId = 100;
 
 export function resetMockData() {
   const now = Date.now();
+  photos = [];
   newAccountPermissions = [...DEFAULT_PERMISSIONS];
   users = [
     { id: 1, name: 'Capitã Demo', email: 'capitao@almox.dev', role: 'captain', password: PASSWORD, permissions: [] },
@@ -126,7 +128,8 @@ const onLoan = (componentId: number) =>
 function toComponent(c: StoredComponent): ComponentItem {
   const out = onLoan(c.id);
   const available = c.quantity - out;
-  return { ...c, stockName: stocks.find((s) => s.id === c.stockId)!.name, onLoan: out, available, lowStock: available <= c.minQuantity };
+  const photoId = photos.find((p) => p.componentId === c.id)?.id ?? null;
+  return { ...c, photoId, stockName: stocks.find((s) => s.id === c.stockId)!.name, onLoan: out, available, lowStock: available <= c.minQuantity };
 }
 
 function toLoan(l: StoredLoan): Loan {
@@ -346,6 +349,35 @@ export const handlers = [
     }
     components[index] = { ...components[index]!, ...parsed.data };
     return HttpResponse.json(toComponent(components[index]!));
+  }),
+
+  http.put('*/api/components/:id/photo', async ({ request, params }) => {
+    const user = currentUser(request);
+    if (!user) return error(401, 'Sessão expirada.');
+    const component = components.find((c) => c.id === Number(params.id));
+    if (!component || !isVisible(request, component.stockId)) return error(404, 'Componente não encontrado.');
+    const hasPhoto = photos.some((p) => p.componentId === component.id);
+    if (!can(user, 'editComponents') && !(can(user, 'createComponents') && !hasPhoto)) {
+      return error(403, 'Você não tem permissão para isso.');
+    }
+    const data = await request.arrayBuffer();
+    photos = [...photos.filter((p) => p.componentId !== component.id), { id: nextId++, componentId: component.id, data }];
+    return HttpResponse.json(toComponent(component));
+  }),
+
+  http.delete('*/api/components/:id/photo', ({ request, params }) => {
+    const denied = denyUnless(request, 'editComponents');
+    if (denied) return denied;
+    const component = components.find((c) => c.id === Number(params.id));
+    if (!component || !isVisible(request, component.stockId)) return error(404, 'Componente não encontrado.');
+    photos = photos.filter((p) => p.componentId !== component.id);
+    return HttpResponse.json(toComponent(component));
+  }),
+
+  http.get('*/api/components/:id/photo/:photoId', ({ request, params }) => {
+    if (!currentUser(request)) return error(401, 'Sessão expirada.');
+    const photo = photos.find((p) => p.id === Number(params.photoId));
+    return photo ? HttpResponse.arrayBuffer(photo.data) : error(404, 'Foto não encontrada.');
   }),
 
   http.get('*/api/loans', ({ request }) => {

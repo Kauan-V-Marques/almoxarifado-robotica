@@ -101,8 +101,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 /** Foto, STL ou arquivo para baixar: o token vai no cabeçalho, então não dá para usar o endereço direto num <img> */
 export const getBlob = async (path: string) => (await request(path)).blob();
 
-export const upload = <T>(path: string, file: Blob) =>
-  api<T>(path, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
+export const upload = <T>(path: string, file: Blob, method: 'POST' | 'PUT' = 'POST') =>
+  api<T>(path, { method, body: file, headers: { 'Content-Type': 'application/octet-stream' } });
 
 export const post = <T>(path: string, body?: unknown) =>
   api<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });

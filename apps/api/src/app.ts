@@ -11,6 +11,7 @@ import type { Database } from './db/client.js';
 import type { Env } from './env.js';
 import { registerErrorHandler } from './errors.js';
 import { createMailer, type Mailer } from './mail.js';
+import { componentPhotoRoutes } from './routes/component-photos.js';
 import { importRoutes } from './routes/import.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { memberRoutes } from './routes/members.js';
@@ -65,7 +66,9 @@ export async function buildApp(db: Database, env: Env, services: Services = {}) 
   );
   await app.register(memberRoutes(db, env.CAPTAIN_EMAIL), { prefix: '/api/members' });
   await app.register(stockRoutes(db), { prefix: '/api/stocks' });
-  await app.register(projectRoutes(db, env.FILES_QUOTA_MB * 1024 * 1024), { prefix: '/api/projects' });
+  const filesQuota = env.FILES_QUOTA_MB * 1024 * 1024;
+  await app.register(projectRoutes(db, filesQuota), { prefix: '/api/projects' });
+  await app.register(componentPhotoRoutes(db, filesQuota), { prefix: '/api/components' });
   await app.register(importRoutes(db), { prefix: '/api/components/import' });
   await app.register(inventoryRoutes(db), { prefix: '/api' });
 

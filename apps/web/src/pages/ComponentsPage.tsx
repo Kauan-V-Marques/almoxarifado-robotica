@@ -19,10 +19,12 @@ import type { z } from 'zod';
 
 import { ApiRequestError } from '../api/client';
 import { messageOf } from '../api/errors';
-import { useBorrow, useComponents, useSaveComponent, useStocks } from '../api/queries';
+import { useBorrow, useComponents, usePhoto, useSaveComponent, useSavePhoto, useStocks } from '../api/queries';
 import { useAuth } from '../auth/AuthContext';
+import { ComponentPhoto, FullPhoto } from '../components/ComponentPhoto';
 import { FilterChips } from '../components/FilterChips';
 import { ImportDialog } from '../components/ImportDialog';
+import { PhotoField } from '../components/PhotoField';
 import { showToast } from '../components/toast';
 import { StocksDialog } from '../components/StocksDialog';
 import { Badge, Button, Card, ErrorMessage, Field, Loading, Modal } from '../components/ui';
@@ -31,6 +33,9 @@ import { downloadComponents } from '../spreadsheet/files';
 const categoryEntries = Object.entries(CATEGORIES) as [Category, string][];
 const selectClass =
   'rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+
+/** Dá para ver bem a peça, e a foto fica com uns 100 KB */
+const PHOTO_SIDE = 1000;
 
 interface ComponentFormProps {
   item?: ComponentItem;
@@ -45,6 +50,12 @@ const comma = (value: number | null) => (value === null ? '' : String(value).rep
 
 function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
   const save = useSaveComponent();
+  const savePhoto = useSavePhoto();
+  const { data: currentPhoto } = usePhoto(item?.id ?? 0, item?.photoId ?? null);
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [removed, setRemoved] = useState(false);
+  // Já cadastrada, mas a foto falhou: tentar de novo não pode cadastrar outra
+  const [savedId, setSavedId] = useState(item?.id);
   const {
     register,
     handleSubmit,
@@ -56,16 +67,37 @@ function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
 
   const onSubmit = handleSubmit(async (data) => {
     try {
-      await save.mutateAsync({ id: item?.id, data });
+      const saved = await save.mutateAsync({ id: savedId, data });
+      setSavedId(saved.id);
+      if (photo) await savePhoto.mutateAsync({ id: saved.id, photo });
+      else if (removed) await savePhoto.mutateAsync({ id: saved.id, photo: null });
       showToast(item ? 'Componente salvo' : 'Componente cadastrado');
       onDone();
     } catch {
-      // a mensagem da API aparece pelo save.error
+      // a mensagem da API aparece pelo save.error ou savePhoto.error
     }
   });
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
+      <PhotoField
+        label="Foto da peça (opcional)"
+        photo={photo ?? (removed ? null : (currentPhoto ?? null))}
+        maxSide={PHOTO_SIDE}
+        onChange={setPhoto}
+      />
+      {(photo ?? (!removed && item?.photoId)) && (
+        <button
+          type="button"
+          className="-mt-1 self-start text-xs font-medium text-zinc-600 underline underline-offset-2 dark:text-zinc-400"
+          onClick={() => {
+            setPhoto(null);
+            setRemoved(true);
+          }}
+        >
+          Tirar a foto
+        </button>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor="estoque" className="text-sm font-medium">
           Estoque
@@ -107,6 +139,7 @@ function ComponentForm({ item, stocks, stockId, onDone }: ComponentFormProps) {
         </div>
       </fieldset>
       {save.error && <ErrorMessage>{(save.error as ApiRequestError).message}</ErrorMessage>}
+      {savePhoto.error && <ErrorMessage>A peça foi salva, mas a foto não. {messageOf(savePhoto.error)}</ErrorMessage>}
       <Button type="submit" disabled={isSubmitting}>
         Salvar
       </Button>
@@ -137,6 +170,7 @@ function BorrowForm({ item, onDone }: { item: ComponentItem; onDone: () => void 
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
+      {item.photoId !== null && <ComponentPhoto item={item} className="h-40 w-full" />}
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         {item.available} unidade(s) disponível(is) · guardado em {item.location} ({item.stockName})
       </p>
@@ -166,6 +200,7 @@ type Dialog =
   | { kind: 'new' }
   | { kind: 'edit'; item: ComponentItem }
   | { kind: 'borrow'; item: ComponentItem }
+  | { kind: 'photo'; item: ComponentItem }
   | null;
 
 export function ComponentsPage() {
@@ -273,14 +308,29 @@ export function ComponentsPage() {
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {data.map((item) => (
                   <tr key={item.id} className="transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
-                    <td className="min-w-52 px-4 py-3">
-                      <p className="font-semibold">{item.name}</p>
-                      <p className="flex flex-wrap gap-x-3 text-xs text-zinc-500">
-                        <span>{item.sku}</span>
-                        {item.weightG !== null && <span>{formatWeight(item.weightG)}</span>}
-                        {item.price !== null && <span>{formatPrice(item.price)}</span>}
-                        {item.dimensions && <span>{item.dimensions}</span>}
-                      </p>
+                    <td className="min-w-64 px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {item.photoId === null ? (
+                          <ComponentPhoto item={item} />
+                        ) : (
+                          <button
+                            aria-label={`Ver a foto de ${item.name}`}
+                            className="cursor-zoom-in rounded-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500"
+                            onClick={() => setDialog({ kind: 'photo', item })}
+                          >
+                            <ComponentPhoto item={item} />
+                          </button>
+                        )}
+                        <div>
+                          <p className="font-semibold">{item.name}</p>
+                          <p className="flex flex-wrap gap-x-3 text-xs text-zinc-500">
+                            <span>{item.sku}</span>
+                            {item.weightG !== null && <span>{formatWeight(item.weightG)}</span>}
+                            {item.price !== null && <span>{formatPrice(item.price)}</span>}
+                            {item.dimensions && <span>{item.dimensions}</span>}
+                          </p>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <p>{item.stockName}</p>
@@ -346,6 +396,11 @@ export function ComponentsPage() {
       {dialog?.kind === 'edit' && (
         <Modal title={`Editar ${dialog.item.name}`} onClose={close}>
           <ComponentForm item={dialog.item} stocks={stocks} onDone={close} />
+        </Modal>
+      )}
+      {dialog?.kind === 'photo' && (
+        <Modal title={dialog.item.name} onClose={close}>
+          <FullPhoto item={dialog.item} />
         </Modal>
       )}
       {dialog?.kind === 'borrow' && (

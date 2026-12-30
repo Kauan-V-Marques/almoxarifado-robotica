@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { server } from '../mocks/server';
+import * as photo from '../projects/photo';
 import { renderApp } from './render';
 
 const row = (name: string) => screen.getByText(name).closest('tr')!;
@@ -33,6 +34,43 @@ describe('componentes', () => {
     expect(await screen.findByText('MOT-MG90S')).toBeInTheDocument();
     expect(within(row('Servo MG90S')).getByText('Combate')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('capitão põe a foto da peça, qualquer um vê ampliada, e dá para tirar', async () => {
+    vi.spyOn(photo, 'shrinkPhoto').mockResolvedValue(new Blob(['foto'], { type: 'image/jpeg' }));
+    const { user } = renderApp('/componentes', { as: 'captain' });
+    await user.click(await screen.findByRole('button', { name: 'Editar Arduino Nano' }));
+    await user.upload(screen.getByLabelText('Foto da peça (opcional)'), new File(['x'], 'nano.png', { type: 'image/png' }));
+    expect(await screen.findByAltText('Foto escolhida')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Ver a foto de Arduino Nano' }));
+    const dialog = screen.getByRole('dialog', { name: 'Arduino Nano' });
+    expect(await within(dialog).findByAltText('Foto de Arduino Nano')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Fechar' }));
+
+    await user.click(screen.getByRole('button', { name: 'Editar Arduino Nano' }));
+    await user.click(await screen.findByRole('button', { name: 'Tirar a foto' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ver a foto de Arduino Nano' })).not.toBeInTheDocument());
+  });
+
+  it('se só a foto falhar, salvar de novo não cadastra a peça duas vezes', async () => {
+    vi.spyOn(photo, 'shrinkPhoto').mockResolvedValue(new Blob(['foto'], { type: 'image/jpeg' }));
+    server.use(http.put('*/api/components/:id/photo', () => HttpResponse.json({ error: 'Acabou o espaço' }, { status: 413 }), { once: true }));
+    const { user } = renderApp('/componentes', { as: 'captain' });
+    await user.click(await screen.findByRole('button', { name: /Novo componente/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.upload(dialog.getByLabelText('Foto da peça (opcional)'), new File(['x'], 'servo.jpg', { type: 'image/jpeg' }));
+    await user.type(dialog.getByLabelText('Nome'), 'Servo');
+    await user.type(dialog.getByLabelText('Código (SKU)'), 'SERVO');
+    await user.type(dialog.getByLabelText('Onde fica guardado'), 'B3');
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('A peça foi salva, mas a foto não. Acabou o espaço');
+
+    await user.click(dialog.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByRole('button', { name: 'Ver a foto de Servo' })).toBeInTheDocument();
+    expect(screen.getAllByText('SERVO')).toHaveLength(1);
   });
 
   it('os botões de estoque filtram a lista', async () => {

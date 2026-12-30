@@ -68,8 +68,6 @@ describe('projetos', () => {
 
   it('cria um projeto com foto e arquivos e abre a tela dele', async () => {
     vi.spyOn(photo, 'shrinkPhoto').mockResolvedValue(new Blob(['foto'], { type: 'image/jpeg' }));
-    URL.createObjectURL = () => 'blob:teste';
-    URL.revokeObjectURL = () => undefined;
     const { user, router } = renderApp('/projetos', { as: 'captain' });
     await user.click(await screen.findByRole('button', { name: /Novo projeto/ }));
     await user.type(screen.getByLabelText('Nome'), 'Faísca');

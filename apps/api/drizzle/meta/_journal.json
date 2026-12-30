@@ -50,6 +50,13 @@
       "when": 1798641099972,
       "tag": "0006_projetos",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798646680831,
+      "tag": "0007_fotos_das_pecas",
+      "breakpoints": true
     }
   ]
 }

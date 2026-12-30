@@ -8,6 +8,10 @@ import { resetMockData } from '../mocks/handlers';
 import { server } from '../mocks/server';
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+// O jsdom não desenha imagem nenhuma
+URL.createObjectURL = () => 'blob:teste';
+URL.revokeObjectURL = () => undefined;
+
 afterEach(() => {
   cleanup();
   server.resetHandlers();

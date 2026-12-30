@@ -2,6 +2,8 @@ import type { Permission } from '@almox/shared';
 import { sql } from 'drizzle-orm';
 import { check, customType, index, integer, numeric, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
 export const roleEnum = pgEnum('role', ['captain', 'member']);
 /** signup: confirma o e-mail e só então cria a conta. reset: define uma senha nova. */
 export const emailTokenKindEnum = pgEnum('email_token_kind', ['signup', 'reset']);
@@ -137,6 +139,20 @@ export const components = pgTable(
   ],
 );
 
+/** Foto da peça, uma só. O id muda a cada troca, e com ele o endereço da imagem. */
+export const componentPhotos = pgTable(
+  'component_photos',
+  {
+    id: serial('id').primaryKey(),
+    componentId: integer('component_id')
+      .notNull()
+      .references(() => components.id, { onDelete: 'cascade' }),
+    size: integer('size').notNull(),
+    data: bytea('data').notNull(),
+  },
+  (t) => [uniqueIndex('component_photos_component_unique').on(t.componentId)],
+);
+
 export const loans = pgTable(
   'loans',
   {
@@ -215,8 +231,6 @@ export const projectFiles = pgTable(
     uniqueIndex('project_files_image_unique').on(t.projectId).where(sql`${t.kind} = 'image'`),
   ],
 );
-
-const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
 /**
  * O conteúdo dos arquivos, em pedaços de 1 MB: enviar e baixar não põe o arquivo inteiro na memória.
